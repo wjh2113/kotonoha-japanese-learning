@@ -104,6 +104,8 @@ export type PassageSentence = {
   translation: string
   tokens: PassageToken[]
   grammar: PassageGrammar[]
+  /** 本句诸词解析（逐句逐词） */
+  wordNotes?: PassageWordNote[]
 }
 
 export type SentenceProgress = {

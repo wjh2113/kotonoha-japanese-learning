@@ -672,6 +672,14 @@ export function createDatabase(connectionString) {
             explanation: text(point?.explanation).slice(0, 400),
           })).filter((point) => point.name)
           : [],
+        wordNotes: Array.isArray(item?.wordNotes)
+          ? item.wordNotes.slice(0, 24).map((note) => ({
+            surface: text(note?.surface).slice(0, 40),
+            partOfSpeech: text(note?.partOfSpeech).slice(0, 40),
+            reading: text(note?.reading).slice(0, 40),
+            explanation: text(note?.explanation).slice(0, 400),
+          })).filter((note) => note.surface && note.explanation)
+          : [],
       }))
       : []
     const wordNotes = Array.isArray(passage.wordNotes)
@@ -681,7 +689,7 @@ export function createDatabase(connectionString) {
         reading: text(note?.reading).slice(0, 40),
         explanation: text(note?.explanation).slice(0, 400),
       })).filter((note) => note.surface && note.explanation)
-      : []
+      : sentences.flatMap((item) => item.wordNotes || []).slice(0, 40)
     const progress = passage.progress && typeof passage.progress === 'object' ? passage.progress : {}
     return {
       sentences,

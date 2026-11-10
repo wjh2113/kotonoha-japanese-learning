@@ -9,7 +9,7 @@ import { readPassageSource } from './docx'
 import { isPassagePlaceholder, looksLikeErrorDocument, publicApiMessage } from './error-text'
 import { loadPassagesBundle, savePassagesBundle } from './offline-cache'
 import {
-  canonicalLessonName, chapterOptionLabel, grammarHighlightTerms, hasChineseTranslation, highlightGrammarInText, isTransientPassage,
+  canonicalLessonName, chapterOptionLabel, flattenPassageWordNotes, grammarHighlightTerms, hasChineseTranslation, highlightGrammarInText, isTransientPassage,
   listCatalogLessons, mergePassageBooks, mergePassageLessons, normalizePassageSentence, normalizePassageWordNotes, MAX_PASSAGES,
   orderPassagesByCatalog, passageLessonKey, parsePassageHandbook, recordSentenceDictation, recordSentenceScore,
   recoverInterruptedIngest, sentenceNeedsAnalysis, splitLessonHandbook, withGrammarImportMeta,
@@ -21,7 +21,45 @@ import { uploadGrammarLesson } from './grammar-store'
 import { SettingsContext } from './settings-context'
 import { speakJapanese, speakJapaneseQueue, stopSpeaking, unlockSpeech } from './speech'
 import { spokenJapanese } from './tts-text'
-import type { Passage, PassageBook, PassageLesson, PassageSentence, Word } from './types'
+import type { Passage, PassageBook, PassageLesson, PassageSentence, PassageWordNote, VoiceGender, Word } from './types'
+
+function WordNoteCards({
+  notes,
+  voiceGender,
+}: {
+  notes: PassageWordNote[]
+  voiceGender: VoiceGender
+}) {
+  if (!notes.length) return null
+  return (
+    <div className="passage-wordnotes-cards">
+      {notes.map((note, index) => (
+        <article key={`${note.surface}-${index}`}>
+          <header>
+            <button
+              type="button"
+              className="passage-wordnote-speak"
+              aria-label={`播放 ${note.surface}`}
+              onPointerDown={() => unlockSpeech()}
+              onClick={(event) => {
+                event.stopPropagation()
+                const line = spokenJapanese(note.reading || note.surface)
+                if (!line.trim()) return
+                void speakJapanese(line, voiceGender, { sentence: true })
+              }}
+            >
+              <b className="jp">{note.surface}</b>
+              {note.reading ? <small>{note.reading}</small> : null}
+              <Volume2 size={14} strokeWidth={1.8} aria-hidden />
+            </button>
+            {note.partOfSpeech ? <code>{note.partOfSpeech}</code> : null}
+          </header>
+          <p>{note.explanation}</p>
+        </article>
+      ))}
+    </div>
+  )
+}
 import { makeFallbackWord, parseVocabularyMarkdownTable, uid } from './utils'
 
 type Mode = 'source' | 'intensive' | 'shadow'
@@ -823,6 +861,15 @@ export function PassageView({
     .filter((item) => !draftBookId || item.bookId === draftBookId)
     .map((item) => item.name)
 
+  const chapterWordNotes = passage ? flattenPassageWordNotes(passage) : []
+  const sentenceWordGroups = (passage?.sentences || [])
+    .map((item, index) => ({
+      index,
+      text: item.text,
+      notes: item.wordNotes || [],
+    }))
+    .filter((row) => row.notes.length)
+
   const grammarPoints = (() => {
     if (!passage) return [] as NonNullable<PassageSentence['grammar']>
     const seen = new Set<string>()
@@ -1328,6 +1375,11 @@ export function PassageView({
                                   <span className="passage-bilingual-tr">{item.translation}</span>
                                 )}
                               </div>
+                              {(item.wordNotes && item.wordNotes.length > 0) && (
+                                <div className="passage-sentence-wordnotes">
+                                  <WordNoteCards notes={item.wordNotes} voiceGender={voiceGender} />
+                                </div>
+                              )}
                             </li>
                           )
                         })}
@@ -1340,39 +1392,30 @@ export function PassageView({
                           onClick={() => setWordNotesOpen((open) => !open)}
                           aria-expanded={wordNotesOpen}
                         >
-                          <span><BookOpen size={15} strokeWidth={1.6} />诸词解析</span>
+                          <span><BookOpen size={15} strokeWidth={1.6} />诸词解析（逐句）</span>
                           <ChevronDown size={18} strokeWidth={1.7} />
                         </button>
                         {wordNotesOpen && (
-                          (passage.wordNotes && passage.wordNotes.length) ? (
-                            <div className="passage-wordnotes-cards">
-                              {passage.wordNotes.map((note, index) => (
-                                <article key={`${note.surface}-${index}`}>
-                                  <header>
-                                    <button
-                                      type="button"
-                                      className="passage-wordnote-speak"
-                                      aria-label={`播放 ${note.surface}`}
-                                      onPointerDown={() => unlockSpeech()}
-                                      onClick={() => {
-                                        const line = spokenJapanese(note.reading || note.surface)
-                                        if (!line.trim()) return
-                                        void speakJapanese(line, voiceGender, { sentence: true })
-                                      }}
-                                    >
-                                      <b className="jp">{note.surface}</b>
-                                      {note.reading ? <small>{note.reading}</small> : null}
-                                      <Volume2 size={14} strokeWidth={1.8} aria-hidden />
-                                    </button>
-                                    {note.partOfSpeech ? <code>{note.partOfSpeech}</code> : null}
-                                  </header>
-                                  <p>{note.explanation}</p>
-                                </article>
+                          sentenceWordGroups.length || chapterWordNotes.length ? (
+                            <div className="passage-wordnotes-by-sentence">
+                              {(sentenceWordGroups.length
+                                ? sentenceWordGroups
+                                : [{ index: -1, text: '', notes: chapterWordNotes }]
+                              ).map((group) => (
+                                <div key={`${group.index}-${group.text.slice(0, 12)}`} className="passage-wordnotes-sentence-group">
+                                  {group.text ? (
+                                    <h4>
+                                      <em>{group.index + 1}</em>
+                                      <span className="jp">{group.text}</span>
+                                    </h4>
+                                  ) : null}
+                                  <WordNoteCards notes={group.notes} voiceGender={voiceGender} />
+                                </div>
                               ))}
                             </div>
                           ) : (
                             <p className="passage-grammar-empty">
-                              本课暂无诸词解析。导入手册时可在课文表后写「**诸词解析**」列表。
+                              本课暂无诸词解析。导入手册时在课文表后按「【原句】+ 词条」写「**诸词解析**」。
                             </p>
                           )
                         )}

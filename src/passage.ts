@@ -75,6 +75,7 @@ export function chunkItems<T>(items: T[], size = PASSAGE_ANALYZE_CHUNK) {
 export function normalizePassageSentence(item: unknown, fallbackId = ''): PassageSentence {
   const row = (item && typeof item === 'object') ? item as Record<string, any> : {}
   const text = String(row.text || '').trim()
+  const wordNotes = normalizePassageWordNotes(row.wordNotes)
   return {
     id: String(row.id || fallbackId || ''),
     text,
@@ -90,6 +91,7 @@ export function normalizePassageSentence(item: unknown, fallbackId = ''): Passag
       pattern: String(point?.pattern || '').trim(),
       explanation: String(point?.explanation || '').trim(),
     })).filter((point: { name: string }) => point.name) : [],
+    ...(wordNotes.length ? { wordNotes } : {}),
   }
 }
 
@@ -118,6 +120,9 @@ export function mergeAnalyzedSentences(current: PassageSentence[], analyzed: unk
       translation: hasChineseTranslation(sentence.translation) ? sentence.translation : match.translation,
       tokens: match.tokens.length ? match.tokens : sentence.tokens,
       grammar: sentence.grammar.length ? sentence.grammar : match.grammar,
+      wordNotes: (sentence.wordNotes && sentence.wordNotes.length)
+        ? sentence.wordNotes
+        : match.wordNotes,
     }
   })
 }
@@ -521,60 +526,115 @@ export function parseWordNoteLine(raw: string): PassageWordNote | null {
   return null
 }
 
-function parseHandbookWordNotes(block: string): PassageWordNote[] {
-  const notes: PassageWordNote[] = []
-  const seen = new Set<string>()
-  const lines = String(block || '').replace(/\r\n/g, '\n').split('\n')
-  // 先尝试表格：| 词语 | 词性 | 读音 | 用法说明 |
-  const tableLines = lines.filter((line) => line.trim().startsWith('|'))
-  if (tableLines.length >= 2) {
-    const rows = tableLines
-      .map((line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim()))
-      .filter((row) => row.length && !row.every((cell) => /^:?-{3,}:?$/.test(cell.replace(/\s/g, ''))))
-    if (rows.length >= 2) {
-      const header = rows[0].map((cell) => cell.toLowerCase())
-      const find = (pattern: RegExp) => header.findIndex((cell) => pattern.test(cell))
-      let surfaceIdx = find(/词语|单词|表记|surface|词/)
-      let posIdx = find(/词性|品詞|pos/)
-      let readingIdx = find(/读音|假名|読み|reading/)
-      let explainIdx = find(/用法|说明|释义|解説|explanation|meaning/)
-      if (surfaceIdx < 0) surfaceIdx = 0
-      if (posIdx < 0) posIdx = 1
-      if (readingIdx < 0) readingIdx = rows[0].length >= 4 ? 2 : -1
-      if (explainIdx < 0) explainIdx = rows[0].length >= 4 ? 3 : 2
-      for (const row of rows.slice(1)) {
-        const surface = row[surfaceIdx] || ''
-        const explanation = row[explainIdx] || ''
-        if (!surface || !explanation) continue
-        const key = `${surface}|${explanation}`
-        if (seen.has(key)) continue
-        seen.add(key)
-        notes.push({
-          surface: surface.slice(0, 40),
-          partOfSpeech: (row[posIdx] || '').slice(0, 40),
-          reading: (readingIdx >= 0 ? row[readingIdx] || '' : '').slice(0, 40),
-          explanation: explanation.slice(0, 400),
-        })
-      }
-      if (notes.length) return notes.slice(0, 40)
-    }
+type WordNoteGroup = { sentenceText: string; notes: PassageWordNote[] }
+
+function pushUniqueWordNote(notes: PassageWordNote[], note: PassageWordNote) {
+  const key = `${note.surface}|${note.explanation}`
+  if (notes.some((item) => `${item.surface}|${item.explanation}` === key)) return
+  if (notes.length >= 24) return
+  notes.push({
+    surface: note.surface.slice(0, 40),
+    partOfSpeech: note.partOfSpeech.slice(0, 40),
+    reading: note.reading.slice(0, 40),
+    explanation: note.explanation.slice(0, 400),
+  })
+}
+
+function normalizeSentenceKey(text: string) {
+  return String(text || '')
+    .replace(/^[【\[]|[】\]]$/g, '')
+    .replace(/^(原文|句子|句)\s*[：:]\s*/i, '')
+    .replace(/\s+/g, '')
+    .trim()
+}
+
+/** 逐句诸词块：【原句】+ 列表；无句头时归入空句组（稍后挂到各句或整章） */
+function parseHandbookWordNoteGroups(block: string): WordNoteGroup[] {
+  const groups: WordNoteGroup[] = []
+  let current: WordNoteGroup = { sentenceText: '', notes: [] }
+  const flush = () => {
+    if (!current.notes.length) return
+    groups.push(current)
+    current = { sentenceText: '', notes: [] }
   }
-  for (const line of lines) {
-    const bullet = line.trim().match(/^[-*・]\s+(.+)$/) || line.trim().match(/^\d+[\.、]\s*(.+)$/)
+
+  for (const rawLine of String(block || '').replace(/\r\n/g, '\n').split('\n')) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('|')) continue
+    const bracket = line.match(/^[【\[](.+?)[】\]]$/)
+    const labeled = line.match(/^(?:原文|句子|句)\s*[：:]\s*(.+)$/i)
+    const heading = bracket?.[1] || labeled?.[1] || ''
+    if (heading && /[\u3040-\u30ff\u4e00-\u9fff]/.test(heading) && !/^[-*・]/.test(line)) {
+      flush()
+      current = { sentenceText: heading.trim(), notes: [] }
+      continue
+    }
+    const bullet = line.match(/^[-*・]\s+(.+)$/) || line.match(/^\d+[\.、]\s*(.+)$/)
     if (!bullet) continue
     const note = parseWordNoteLine(bullet[1])
-    if (!note) continue
-    const key = `${note.surface}|${note.explanation}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    notes.push({
-      surface: note.surface.slice(0, 40),
-      partOfSpeech: note.partOfSpeech.slice(0, 40),
-      reading: note.reading.slice(0, 40),
-      explanation: note.explanation.slice(0, 400),
-    })
+    if (note) pushUniqueWordNote(current.notes, note)
   }
-  return notes.slice(0, 40)
+  flush()
+  return groups.slice(0, 40)
+}
+
+function attachWordNotesToSentences(sentences: PassageSentence[], groups: WordNoteGroup[]) {
+  if (!sentences.length || !groups.length) return
+  const used = new Set<number>()
+  const findTarget = (sentenceText: string) => {
+    const key = normalizeSentenceKey(sentenceText)
+    if (!key) return -1
+    let index = sentences.findIndex((item, i) => !used.has(i) && normalizeSentenceKey(item.text) === key)
+    if (index >= 0) return index
+    index = sentences.findIndex((item, i) => {
+      if (used.has(i)) return false
+      const itemKey = normalizeSentenceKey(item.text)
+      return Boolean(itemKey) && (itemKey.includes(key) || key.includes(itemKey))
+    })
+    return index
+  }
+
+  const orphanNotes: PassageWordNote[] = []
+  for (const group of groups) {
+    if (!group.sentenceText) {
+      orphanNotes.push(...group.notes)
+      continue
+    }
+    const index = findTarget(group.sentenceText)
+    if (index < 0) {
+      orphanNotes.push(...group.notes)
+      continue
+    }
+    used.add(index)
+    const existing = sentences[index].wordNotes || []
+    const merged = [...existing]
+    for (const note of group.notes) pushUniqueWordNote(merged, note)
+    sentences[index] = { ...sentences[index], wordNotes: merged }
+  }
+
+  // 无句头的旧式整章列表：按句子顺序均摊（每句最多几条），避免全堆在最后一句
+  if (orphanNotes.length) {
+    const emptyIndexes = sentences
+      .map((item, index) => ({ item, index }))
+      .filter((row) => !(row.item.wordNotes && row.item.wordNotes.length))
+      .map((row) => row.index)
+    const targets = emptyIndexes.length ? emptyIndexes : sentences.map((_, index) => index)
+    let cursor = 0
+    for (const note of orphanNotes) {
+      const index = targets[cursor % targets.length]
+      cursor += 1
+      const merged = [...(sentences[index].wordNotes || [])]
+      pushUniqueWordNote(merged, note)
+      sentences[index] = { ...sentences[index], wordNotes: merged }
+    }
+  }
+}
+
+/** 汇总各句诸词，供章节级展示 / 兼容旧字段 */
+export function flattenPassageWordNotes(passage: Pick<Passage, 'sentences' | 'wordNotes'>): PassageWordNote[] {
+  const fromSentences = (passage.sentences || []).flatMap((item) => item.wordNotes || [])
+  if (fromSentences.length) return normalizePassageWordNotes(fromSentences)
+  return normalizePassageWordNotes(passage.wordNotes)
 }
 
 export function normalizePassageWordNotes(raw: unknown): PassageWordNote[] {
@@ -666,12 +726,14 @@ function parseHandbookLessonBody(title: string, body: string): PassageLessonDraf
     const seen = new Set(last.grammar.map((point) => point.name))
     last.grammar = [...last.grammar, ...grammar.filter((point) => !seen.has(point.name))].slice(0, 12)
   }
-  const wordNotes = parseHandbookWordNotes(wordNotesBlock)
+  const sentences = table.sentences.map((item) => ({ ...item }))
+  attachWordNotesToSentences(sentences, parseHandbookWordNoteGroups(wordNotesBlock))
+  const wordNotes = flattenPassageWordNotes({ sentences, wordNotes: [] })
   return {
     title: title.slice(0, 80) || '课文',
     learningGoal: learningGoal.slice(0, 200) || undefined,
     sourceText: table.sourceText,
-    sentences: table.sentences,
+    sentences,
     ...(wordNotes.length ? { wordNotes } : {}),
   }
 }
@@ -684,7 +746,8 @@ function parseHandbookLessonBody(title: string, body: string): PassageLessonDraf
  * | 原文 | 假名注音 | 中文解释 |
  * **语法考点**
  * - …
- * **诸词解析**
+ * **诸词解析**（逐句）
+ * 【原句】
  * - は［助词］わ：……
  * 一篇文件可含多章节，每章节拆成独立 Passage。上传内容原样入库，不调用模型。
  */

@@ -74,14 +74,32 @@ describe('parsePassageHandbook', () => {
     expect(parsed!.lessons[0].sentences[0].tokens.some((token) => token.surface === '私' && token.reading === 'わたし')).toBe(true)
     expect(parsed!.lessons[0].sentences.at(-1)!.grammar.length).toBeGreaterThanOrEqual(1)
     expect(parsed!.lessons[0].wordNotes?.length || 0).toBeGreaterThanOrEqual(4)
-    expect(parsed!.lessons[0].wordNotes?.[0]).toMatchObject({
-      surface: 'は',
-      partOfSpeech: '助词',
-      reading: 'わ',
-    })
+    expect(parsed!.lessons[0].sentences.some((item) => (item.wordNotes?.length || 0) > 0)).toBe(true)
+    expect(parsed!.lessons[0].sentences[0].wordNotes?.some((note) => note.surface === 'は')).toBe(true)
     expect(parsed!.lessons[1].title).toMatch(/课文2/)
     expect(parsed!.lessons[2].sentences.length).toBeGreaterThanOrEqual(4)
-    expect(parsed!.lessons[2].wordNotes?.some((note) => note.surface === 'を')).toBe(true)
+    expect(parsed!.lessons[2].sentences.some((item) => item.wordNotes?.some((note) => note.surface === 'を'))).toBe(true)
+  })
+
+  it('attaches 诸词解析 groups to matching sentences', () => {
+    const md = [
+      '# 【课文整理】第001课',
+      '## 课文1：测试',
+      '| 原文 | 假名注音 | 中文解释 |',
+      '| --- | --- | --- |',
+      '| 私は学生です。 | 私（わたし）は学生（がくせい）です。 | 我是学生。 |',
+      '| 本を読みます。 | 本（ほん）を読（よ）みます。 | 我读书。 |',
+      '**诸词解析**',
+      '【私は学生です。】',
+      '- は［助词］わ：提示主题',
+      '- です［助动词］：礼貌判断',
+      '【本を読みます。】',
+      '- を［助词］：宾格',
+      '- 読みます［动词・ます形］よみます：読む的礼貌体',
+    ].join('\n')
+    const parsed = parsePassageHandbook(md)
+    expect(parsed!.lessons[0].sentences[0].wordNotes?.map((n) => n.surface)).toEqual(['は', 'です'])
+    expect(parsed!.lessons[0].sentences[1].wordNotes?.map((n) => n.surface)).toEqual(['を', '読みます'])
   })
 
   it('parses 诸词解析 bullet lines', () => {
