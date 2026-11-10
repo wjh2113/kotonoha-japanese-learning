@@ -2489,7 +2489,8 @@ body { background: var(--cream); color: var(--ink); }
 .passage-speed {
   height: 32px; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 0 8px; font-size: 12px;
 }
-.passage-loop {
+.passage-loop,
+.passage-replay {
   width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: #fff;
   color: var(--muted); display: grid; place-items: center; cursor: pointer;
 }
@@ -2850,7 +2851,8 @@ body { background: var(--cream); color: var(--ink); }
 .passage-mobile .passage-audio-progress i { background: #3f6b4f; }
 .passage-mobile .passage-audio-time { font-size: 11px; color: #8b9180; }
 .passage-mobile .passage-speed,
-.passage-mobile .passage-loop {
+.passage-mobile .passage-loop,
+.passage-mobile .passage-replay {
   height: 30px; border-color: #e5ebe0; color: #5d7264; border-radius: 8px;
 }
 .passage-mobile .passage-loop.active { color: #3f6b4f; border-color: #3f6b4f; background: #eef5ea; }

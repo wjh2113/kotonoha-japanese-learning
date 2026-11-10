@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import {
   BookOpen, Bot, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Copy, FileText, Headphones, LoaderCircle, Mic, Pause, Play,
-  RefreshCw, Repeat, ScrollText, SquarePen, Sprout, Trash2, UploadCloud, Volume2, X,
+  RefreshCw, Repeat, RotateCcw, ScrollText, SquarePen, Sprout, Trash2, UploadCloud, Volume2, X,
 } from 'lucide-react'
 import { apiFetch, readApiJson } from './api'
 import { isPracticeOnlyClient } from './device'
@@ -731,9 +731,9 @@ export function PassageView({
     if (speak) void speakJapanese(spokenJapanese(next), voiceGender, { sentence: true })
   }
 
-  const playFrom = (startIndex = 0) => {
+  const playFrom = (startIndex = 0, options?: { forceRestart?: boolean }) => {
     if (!passage?.sentences.length) return
-    if (playingFull) {
+    if (playingFull && !options?.forceRestart) {
       playGenRef.current += 1
       stopSpeaking()
       setPlayingFull(false)
@@ -742,6 +742,7 @@ export function PassageView({
     const start = Math.max(0, Math.min(startIndex, passage.sentences.length - 1))
     const playGen = playGenRef.current + 1
     playGenRef.current = playGen
+    if (options?.forceRestart) stopSpeaking()
     setPlayingFull(true)
     setSentenceIndex(start)
     const run = (from: number) => {
@@ -765,6 +766,12 @@ export function PassageView({
   }
 
   const playAll = () => playFrom(0)
+
+  /** 从头重新朗读全文（播放中也会中断并重来） */
+  const replayAll = () => {
+    unlockSpeech()
+    playFrom(0, { forceRestart: true })
+  }
 
   const playCurrentLine = () => {
     if (!passage?.sentences[sentenceIndex]) return
@@ -1307,6 +1314,15 @@ export function PassageView({
                       <option value={1.25}>1.25x</option>
                       <option value={1.5}>1.5x</option>
                     </select>
+                    <button
+                      type="button"
+                      className="passage-replay"
+                      onClick={replayAll}
+                      aria-label="重新朗读全文"
+                      title="重新朗读全文"
+                    >
+                      <RotateCcw size={15} strokeWidth={1.6} />
+                    </button>
                     <button
                       type="button"
                       className={`passage-loop ${playLoop ? 'active' : ''}`}
