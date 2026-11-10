@@ -680,7 +680,11 @@ function parseHandbookLessonBody(title: string, body: string): PassageLessonDraf
       inWordNotes = false
       continue
     }
-    if (/^\*{0,2}诸词解析\*{0,2}\s*$/.test(line) || /^#{1,6}\s*诸词解析/.test(line)) {
+    // 正式名「逐句解析」；兼容旧稿「诸词解析」
+    if (
+      /^\*{0,2}(逐句解析|诸词解析)\*{0,2}\s*$/.test(line)
+      || /^#{1,6}\s*(逐句解析|诸词解析)/.test(line)
+    ) {
       inWordNotes = true
       inGrammar = false
       inTable = false
@@ -746,7 +750,7 @@ function parseHandbookLessonBody(title: string, body: string): PassageLessonDraf
  * | 原文 | 假名注音 | 中文解释 |
  * **语法考点**
  * - …
- * **诸词解析**（逐句）
+ * **逐句解析**
  * 【原句】
  * - は［助词］わ：……
  * 一篇文件可含多章节，每章节拆成独立 Passage。上传内容原样入库，不调用模型。

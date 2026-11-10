@@ -89,7 +89,7 @@ export type PassageGrammar = {
   explanation: string
 }
 
-/** 课文下的诸词解析：助词、动词、助动词等逐词说明 */
+/** 逐句解析词条：助词、动词、助动词等 */
 export type PassageWordNote = {
   surface: string
   partOfSpeech: string
@@ -104,7 +104,7 @@ export type PassageSentence = {
   translation: string
   tokens: PassageToken[]
   grammar: PassageGrammar[]
-  /** 本句诸词解析（逐句逐词） */
+  /** 本句下方的逐句解析 */
   wordNotes?: PassageWordNote[]
 }
 
@@ -122,7 +122,7 @@ export type Passage = {
   title: string
   sourceText: string
   sentences: PassageSentence[]
-  /** 本章诸词解析（助词/动词等），导入自 **诸词解析** */
+  /** 兼容旧数据的汇总字段；界面只展示各句 wordNotes */
   wordNotes?: PassageWordNote[]
   /** Present on light list payloads when sentences are omitted. */
   sentenceCount?: number
