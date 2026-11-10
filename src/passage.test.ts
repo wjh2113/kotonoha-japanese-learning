@@ -279,6 +279,25 @@ describe('passage progress and books', () => {
       [a, b, c, d],
     ).map((item) => item.lessonName)).toEqual(['第001课', '第002课', '未分课时'])
   })
+
+  it('keeps lesson options from passages when lesson catalog rows are missing', () => {
+    const options = listCatalogLessons(
+      [{ id: 'b1', name: '大家的日语' }],
+      [],
+      [{
+        id: 'p9',
+        title: '课文1',
+        sourceText: 'あ',
+        createdAt: 1,
+        bookId: 'b1',
+        bookName: '大家的日语',
+        lessonId: 'l9',
+        lessonName: '第009课',
+        sentences: [],
+      }],
+    )
+    expect(options.some((item) => item.lessonId === 'l9' && item.lessonName === '第009课')).toBe(true)
+  })
 })
 
 describe('mergeAnalyzedSentences', () => {

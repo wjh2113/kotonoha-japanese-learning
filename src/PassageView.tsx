@@ -617,25 +617,36 @@ export function PassageView({
         commitLessons(lessonsRef.current.map((item) => item.id === lesson!.id ? lesson! : item))
       }
     }
-    // 倒序加入，使「课文1」排在列表最前并被选中
+    // 倒序加入，使「课文1」排在列表最前并被选中；同课本同课时同标题则覆盖，避免章节下拉出现多份重复
     const chapters = [...chapterList].reverse()
     const created: Passage[] = []
     let selected = ''
+    const bookId = book?.id || ''
     for (const chapter of chapters) {
       const incomplete = chapter.sentences.filter(sentenceNeedsAnalysis).length
+      const title = passageTitle(chapter.title)
+      const existing = passagesRef.current.find((item) => (
+        String(item.bookId || '') === bookId
+        && (
+          item.lessonId === lesson.id
+          || canonicalLessonName(String(item.lessonName || '')) === lessonName
+        )
+        && passageTitle(item.title) === title
+      ))
       const stub: Passage = {
-        id: uid(),
-        title: passageTitle(chapter.title),
+        id: existing?.id || uid(),
+        title,
         sourceText: chapter.sourceText,
-        createdAt: Date.now(),
+        createdAt: existing?.createdAt || Date.now(),
         status: incomplete ? 'error' : 'ready',
         statusText: incomplete
           ? `有 ${incomplete} 句缺少假名注音或中文解释，请补全模版后重新上传。`
           : '',
-        bookId: book?.id || '',
+        bookId,
         bookName: book?.name || '',
         lessonId: lesson.id,
         lessonName: lesson.name,
+        progress: existing?.progress || {},
         sentences: chapter.sentences,
         ...(chapter.wordNotes?.length ? { wordNotes: chapter.wordNotes } : {}),
       }

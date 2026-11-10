@@ -223,7 +223,38 @@ export function createDatabase(connectionString) {
     await pool.query(dedupe)
     await migrateBooksMetaRow()
     await migrateLessonsFromPassages()
+    await dedupePassageChapters()
+    await ensureLessonsFromPassages()
     await seedDefaultGrammarLessons()
+  }
+
+  /** 课文里已有 lessonId/lessonName，但目录表被整表删除抹掉时，补回课时行。 */
+  const ensureLessonsFromPassages = async () => {
+    const result = await pool.query(
+      `SELECT analysis FROM passages WHERE id <> $1 AND analysis ? 'lessonId'`,
+      [BOOKS_META_ID],
+    )
+    for (const [index, row] of result.rows.entries()) {
+      const analysis = row.analysis && typeof row.analysis === 'object' ? row.analysis : {}
+      const id = text(analysis.lessonId).slice(0, 40)
+      const name = text(analysis.lessonName).slice(0, 80)
+      if (!id || !name) continue
+      const bookId = text(analysis.bookId).slice(0, 40)
+      await pool.query(
+        `INSERT INTO passage_lessons (id, book_id, name, sort_order)
+         VALUES (
+           $1, $2, $3,
+           COALESCE((SELECT MAX(sort_order) + 1 FROM passage_lessons), $4)
+         )
+         ON CONFLICT (id) DO UPDATE SET
+           book_id = CASE
+             WHEN EXCLUDED.book_id = '' THEN passage_lessons.book_id
+             ELSE EXCLUDED.book_id
+           END,
+           name = EXCLUDED.name`,
+        [id, bookId, name, index],
+      )
+    }
   }
 
   const listPassageBooks = async () => {
@@ -243,23 +274,107 @@ export function createDatabase(connectionString) {
   }
 
   const writePassageBooks = async (client, books) => {
-    await client.query('DELETE FROM passage_books')
+    // 禁止整表 DELETE：客户端本地列表不全时，会把其它课本目录抹掉。
     for (const [index, book] of books.entries()) {
       await client.query(
-        'INSERT INTO passage_books (id, name, sort_order) VALUES ($1, $2, $3)',
+        `INSERT INTO passage_books (id, name, sort_order) VALUES ($1, $2, $3)
+         ON CONFLICT (id) DO UPDATE SET
+           name = EXCLUDED.name,
+           sort_order = EXCLUDED.sort_order`,
         [book.id, book.name, index],
+      )
+    }
+    const keepIds = books.map((book) => book.id).filter(Boolean)
+    if (keepIds.length) {
+      await client.query(
+        `DELETE FROM passage_books pb
+         WHERE NOT (pb.id = ANY($1::text[]))
+           AND NOT EXISTS (
+             SELECT 1 FROM passages p
+             WHERE p.id <> $2 AND COALESCE(p.analysis->>'bookId', '') = pb.id
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM passage_lessons pl WHERE pl.book_id = pb.id
+           )`,
+        [keepIds, BOOKS_META_ID],
       )
     }
   }
 
   const writePassageLessons = async (client, lessons) => {
-    await client.query('DELETE FROM passage_lessons')
+    // 禁止整表 DELETE：导入某一课时时若本地 lessons 不全，会把第9/第10课从目录里互相抹掉。
     for (const [index, lesson] of lessons.entries()) {
       await client.query(
-        'INSERT INTO passage_lessons (id, book_id, name, sort_order) VALUES ($1, $2, $3, $4)',
+        `INSERT INTO passage_lessons (id, book_id, name, sort_order) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (id) DO UPDATE SET
+           book_id = EXCLUDED.book_id,
+           name = EXCLUDED.name,
+           sort_order = EXCLUDED.sort_order`,
         [lesson.id, lesson.bookId || '', lesson.name, index],
       )
     }
+    const keepIds = lessons.map((lesson) => lesson.id).filter(Boolean)
+    if (keepIds.length) {
+      await client.query(
+        `DELETE FROM passage_lessons pl
+         WHERE NOT (pl.id = ANY($1::text[]))
+           AND NOT EXISTS (
+             SELECT 1 FROM passages p
+             WHERE p.id <> $2 AND COALESCE(p.analysis->>'lessonId', '') = pl.id
+           )`,
+        [keepIds, BOOKS_META_ID],
+      )
+    }
+  }
+
+  /** 同一课本+课时+标题只保留一份：优先有逐词解析的，其次最新创建。 */
+  const dedupePassageChapters = async () => {
+    const result = await pool.query(
+      `SELECT id, title, created_at, analysis
+       FROM passages
+       WHERE id <> $1
+       ORDER BY created_at DESC, id DESC`,
+      [BOOKS_META_ID],
+    )
+    const keep = new Set()
+    const remove = []
+    const bestByKey = new Map()
+    const noteCount = (analysis) => {
+      const chapter = Array.isArray(analysis?.wordNotes) ? analysis.wordNotes.length : 0
+      const sentences = Array.isArray(analysis?.sentences) ? analysis.sentences : []
+      const nested = sentences.reduce((sum, item) => (
+        sum + (Array.isArray(item?.wordNotes) ? item.wordNotes.length : 0)
+      ), 0)
+      return Math.max(chapter, nested)
+    }
+    for (const row of result.rows) {
+      const analysis = row.analysis && typeof row.analysis === 'object' ? row.analysis : {}
+      const lesson = text(analysis.lessonName) || text(analysis.lessonId) || ''
+      const book = text(analysis.bookId) || ''
+      const title = text(row.title)
+      const key = `${book}|${lesson}|${title}`
+      const score = noteCount(analysis)
+      const prev = bestByKey.get(key)
+      if (!prev) {
+        bestByKey.set(key, { id: row.id, score, createdAt: row.created_at?.getTime?.() || 0 })
+        keep.add(row.id)
+        continue
+      }
+      const createdAt = row.created_at?.getTime?.() || 0
+      const better = score > prev.score || (score === prev.score && createdAt > prev.createdAt)
+      if (better) {
+        remove.push(prev.id)
+        keep.delete(prev.id)
+        bestByKey.set(key, { id: row.id, score, createdAt })
+        keep.add(row.id)
+      } else {
+        remove.push(row.id)
+      }
+    }
+    for (const id of remove) {
+      await pool.query('DELETE FROM passages WHERE id = $1', [id])
+    }
+    return { removed: remove.length, kept: keep.size }
   }
 
   const health = async () => {
@@ -1271,6 +1386,7 @@ export function createDatabase(connectionString) {
     listIncompleteWords, countIncompleteWords, updateWordLexicon, unitHasTerm, deleteWord,
     createUnit, patchUnit, deleteUnit, appendWords,
     listPassages, getPassage, replacePassages, upsertPassage, patchPassageProgress, replacePassageBooks, deletePassage,
+    dedupePassageChapters, ensureLessonsFromPassages,
     listGrammarLessons, getGrammarLesson, upsertGrammarLesson, patchGrammarProgress, deleteGrammarLesson,
     wipeLearningData,
     close: () => pool.end(),

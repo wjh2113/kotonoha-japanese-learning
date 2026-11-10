@@ -1000,6 +1000,20 @@ export function listCatalogLessons(
     })
   }
 
+  // 目录表被抹掉时，仍从课文 analysis 兜底恢复课时选项，避免第9/第10课“消失”
+  for (const passage of passages) {
+    const lessonId = String(passage.lessonId || '').trim()
+    const lessonName = String(passage.lessonName || '').trim()
+    if (!lessonId || !lessonName) continue
+    push({
+      key: `lesson:${lessonId}`,
+      bookId: String(passage.bookId || '').trim(),
+      bookName: bookName(String(passage.bookId || '').trim()) || String(passage.bookName || '').trim() || '未分组',
+      lessonId,
+      lessonName,
+    })
+  }
+
   push({
     key: 'orphan:',
     bookId: '',
