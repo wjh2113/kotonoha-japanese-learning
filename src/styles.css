@@ -2533,9 +2533,17 @@ body { background: var(--cream); color: var(--ink); }
 .passage-furi { color: #a3a99a; font-size: 11px; }
 .passage-bilingual-tr { color: #8b9180; font-size: 14px; line-height: 1.6; padding-top: 2px; }
 .passage-grammar-block { margin-top: 8px; }
-.passage-sentence-wordnotes {
-  margin: 0 0 4px 36px; padding: 8px 0 4px;
+.passage-wordnotes-block { margin-top: 12px; }
+.passage-wordnotes-by-sentence { display: grid; gap: 14px; }
+.passage-wordnotes-sentence-group { display: grid; gap: 8px; }
+.passage-wordnotes-sentence-group h4 {
+  margin: 0; display: flex; gap: 8px; align-items: baseline;
+  font-size: 13px; font-weight: 650; color: #3f4a42;
 }
+.passage-wordnotes-sentence-group h4 em {
+  flex: 0 0 auto; font-style: normal; color: #2f6a45; font-variant-numeric: tabular-nums;
+}
+.passage-wordnotes-sentence-group h4 span { min-width: 0; line-height: 1.45; }
 .passage-grammar-block h4 {
   margin: 0 0 10px; display: flex; align-items: center; gap: 7px; font-size: 14px; color: var(--red-dark);
 }
@@ -2599,6 +2607,7 @@ body { background: var(--cream); color: var(--ink); }
   .passage-bilingual-row { grid-template-columns: 28px 1fr; }
   .passage-bilingual-tr { grid-column: 2; }
   .passage-grammar-cards, .passage-wordnotes-cards, .intensive-dual { grid-template-columns: 1fr; }
+  .passage-wordnotes-by-sentence { gap: 12px; }
 }
 @media (max-width: 900px) {
   .passage-workspace { grid-template-columns: 1fr; }

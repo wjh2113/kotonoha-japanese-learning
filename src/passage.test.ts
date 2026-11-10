@@ -81,7 +81,7 @@ describe('parsePassageHandbook', () => {
     expect(parsed!.lessons[2].sentences.some((item) => item.wordNotes?.some((note) => note.surface === 'を'))).toBe(true)
   })
 
-  it('attaches 诸词解析 groups to matching sentences', () => {
+  it('attaches 逐词解析 groups to matching sentences', () => {
     const md = [
       '# 【课文整理】第001课',
       '## 课文1：测试',
@@ -89,7 +89,7 @@ describe('parsePassageHandbook', () => {
       '| --- | --- | --- |',
       '| 私は学生です。 | 私（わたし）は学生（がくせい）です。 | 我是学生。 |',
       '| 本を読みます。 | 本（ほん）を読（よ）みます。 | 我读书。 |',
-      '**逐句解析**',
+      '**逐词解析**',
       '【私は学生です。】',
       '- は［助词］わ：提示主题',
       '- です［助动词］：礼貌判断',
@@ -102,7 +102,7 @@ describe('parsePassageHandbook', () => {
     expect(parsed!.lessons[0].sentences[1].wordNotes?.map((n) => n.surface)).toEqual(['を', '読みます'])
   })
 
-  it('parses 诸词解析 bullet lines', () => {
+  it('parses 逐词解析 bullet lines', () => {
     expect(parseWordNoteLine('は［助词］わ：提示主题')).toMatchObject({
       surface: 'は',
       partOfSpeech: '助词',

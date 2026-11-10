@@ -9,7 +9,7 @@ import { readPassageSource } from './docx'
 import { isPassagePlaceholder, looksLikeErrorDocument, publicApiMessage } from './error-text'
 import { loadPassagesBundle, savePassagesBundle } from './offline-cache'
 import {
-  canonicalLessonName, chapterOptionLabel, grammarHighlightTerms, hasChineseTranslation, highlightGrammarInText, isTransientPassage,
+  canonicalLessonName, chapterOptionLabel, flattenPassageWordNotes, grammarHighlightTerms, hasChineseTranslation, highlightGrammarInText, isTransientPassage,
   listCatalogLessons, mergePassageBooks, mergePassageLessons, normalizePassageSentence, normalizePassageWordNotes, MAX_PASSAGES,
   orderPassagesByCatalog, passageLessonKey, parsePassageHandbook, recordSentenceDictation, recordSentenceScore,
   recoverInterruptedIngest, sentenceNeedsAnalysis, splitLessonHandbook, withGrammarImportMeta,
@@ -228,6 +228,7 @@ export function PassageView({
   const [playLoop, setPlayLoop] = useState(false)
   const [mobileCatalog, setMobileCatalog] = useState(false)
   const [grammarOpen, setGrammarOpen] = useState(true)
+  const [wordNotesOpen, setWordNotesOpen] = useState(true)
   const persistError = useRef(false)
   const persistEnabled = useRef(false)
   const serverSyncEnabled = useRef(false)
@@ -860,6 +861,15 @@ export function PassageView({
     .filter((item) => !draftBookId || item.bookId === draftBookId)
     .map((item) => item.name)
 
+  const chapterWordNotes = passage ? flattenPassageWordNotes(passage) : []
+  const sentenceWordGroups = (passage?.sentences || [])
+    .map((item, index) => ({
+      index,
+      text: item.text,
+      notes: item.wordNotes || [],
+    }))
+    .filter((row) => row.notes.length)
+
   const grammarPoints = (() => {
     if (!passage) return [] as NonNullable<PassageSentence['grammar']>
     const seen = new Set<string>()
@@ -1365,15 +1375,46 @@ export function PassageView({
                                   <span className="passage-bilingual-tr">{item.translation}</span>
                                 )}
                               </div>
-                              {(item.wordNotes && item.wordNotes.length > 0) && (
-                                <div className="passage-sentence-wordnotes" aria-label="逐句解析">
-                                  <WordNoteCards notes={item.wordNotes} voiceGender={voiceGender} />
-                                </div>
-                              )}
                             </li>
                           )
                         })}
                       </ol>
+
+                      <section className={`passage-grammar-block passage-wordnotes-block${wordNotesOpen ? ' open' : ''}`} aria-label="逐词解析">
+                        <button
+                          type="button"
+                          className="passage-grammar-toggle"
+                          onClick={() => setWordNotesOpen((open) => !open)}
+                          aria-expanded={wordNotesOpen}
+                        >
+                          <span><BookOpen size={15} strokeWidth={1.6} />逐词解析</span>
+                          <ChevronDown size={18} strokeWidth={1.7} />
+                        </button>
+                        {wordNotesOpen && (
+                          sentenceWordGroups.length || chapterWordNotes.length ? (
+                            <div className="passage-wordnotes-by-sentence">
+                              {(sentenceWordGroups.length
+                                ? sentenceWordGroups
+                                : [{ index: -1, text: '', notes: chapterWordNotes }]
+                              ).map((group) => (
+                                <div key={`${group.index}-${group.text.slice(0, 12)}`} className="passage-wordnotes-sentence-group">
+                                  {group.text ? (
+                                    <h4>
+                                      <em>{group.index + 1}</em>
+                                      <span className="jp">{group.text}</span>
+                                    </h4>
+                                  ) : null}
+                                  <WordNoteCards notes={group.notes} voiceGender={voiceGender} />
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="passage-grammar-empty">
+                              本课暂无逐词解析。导入手册时在课文表后按「【原句】+ 词条」写「**逐词解析**」。
+                            </p>
+                          )
+                        )}
+                      </section>
 
                       <section className={`passage-grammar-block${grammarOpen ? ' open' : ''}`} aria-label="本课语法说明">
                         <button
