@@ -680,9 +680,9 @@ function parseHandbookLessonBody(title: string, body: string): PassageLessonDraf
       inWordNotes = false
       continue
     }
-    // 正式名「逐词解析」；兼容旧稿「逐句解析 / 诸词解析」
+    // 正式名「逐词解析」；兼容旧稿「逐句解析 / 诸词解析」；允许 LLM 常带的冒号
     if (
-      /^\*{0,2}(逐词解析|逐句解析|诸词解析)\*{0,2}\s*$/.test(line)
+      /^\*{0,2}(逐词解析|逐句解析|诸词解析)\*{0,2}\s*[：:．.]?\s*$/.test(line)
       || /^#{1,6}\s*(逐词解析|逐句解析|诸词解析)/.test(line)
     ) {
       inWordNotes = true
@@ -690,7 +690,10 @@ function parseHandbookLessonBody(title: string, body: string): PassageLessonDraf
       inTable = false
       continue
     }
-    if (/^\*{0,2}语法考点\*{0,2}\s*$/.test(line) || /^#{1,6}\s*语法考点/.test(line)) {
+    if (
+      /^\*{0,2}语法考点\*{0,2}\s*[：:．.]?\s*$/.test(line)
+      || /^#{1,6}\s*语法考点/.test(line)
+    ) {
       inGrammar = true
       inWordNotes = false
       inTable = false

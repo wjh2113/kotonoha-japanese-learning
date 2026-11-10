@@ -760,8 +760,31 @@ export function createDatabase(connectionString) {
 
   const upsertPassage = async (passage) => {
     if (!passage || !text(passage.id) || !text(passage.title)) throw new Error('INVALID_PASSAGE')
-    const existing = await pool.query('SELECT sort_order, created_at FROM passages WHERE id = $1', [text(passage.id)])
+    const existing = await pool.query(
+      'SELECT id, title, sort_order, created_at, analysis, source_text FROM passages WHERE id = $1',
+      [text(passage.id)],
+    )
     const sortOrder = existing.rows[0]?.sort_order ?? 0
+    // 前端列表常先拉 light 行（sentences 为空）；若直接回写会把已入库的逐词解析清空
+    let nextPassage = passage
+    const incomingSentences = Array.isArray(passage.sentences) ? passage.sentences : []
+    if (!incomingSentences.length && existing.rows[0]) {
+      const prev = mapPassageRow(existing.rows[0], { light: false })
+      if ((prev.sentences || []).length) {
+        nextPassage = {
+          ...prev,
+          ...passage,
+          sentences: prev.sentences,
+          wordNotes: Array.isArray(passage.wordNotes) && passage.wordNotes.length
+            ? passage.wordNotes
+            : prev.wordNotes,
+          sourceText: text(passage.sourceText) || prev.sourceText,
+          progress: passage.progress && typeof passage.progress === 'object'
+            ? passage.progress
+            : prev.progress,
+        }
+      }
+    }
     await pool.query(
       `INSERT INTO passages (id, title, source_text, analysis, sort_order, created_at)
        VALUES ($1, $2, $3, $4, $5, COALESCE($6, NOW()))
@@ -769,18 +792,18 @@ export function createDatabase(connectionString) {
          title = EXCLUDED.title,
          source_text = EXCLUDED.source_text,
          analysis = EXCLUDED.analysis`,
-      [text(passage.id), storePassageTitle(passage.title), storePassageSource(passage.sourceText),
-        JSON.stringify(passageAnalysisPayload(passage)), sortOrder,
-        timestamp(passage.createdAt) || existing.rows[0]?.created_at || null],
+      [text(nextPassage.id), storePassageTitle(nextPassage.title), storePassageSource(nextPassage.sourceText),
+        JSON.stringify(passageAnalysisPayload(nextPassage)), sortOrder,
+        timestamp(nextPassage.createdAt) || existing.rows[0]?.created_at || null],
     )
-    if (text(passage.lessonId) && text(passage.lessonName)) {
+    if (text(nextPassage.lessonId) && text(nextPassage.lessonName)) {
       await upsertLessonRow(pool, {
-        id: passage.lessonId,
-        bookId: passage.bookId,
-        name: passage.lessonName,
+        id: nextPassage.lessonId,
+        bookId: nextPassage.bookId,
+        name: nextPassage.lessonName,
       })
     }
-    return getPassage(text(passage.id))
+    return getPassage(text(nextPassage.id))
   }
 
   const patchPassageProgress = async (id, progress) => {

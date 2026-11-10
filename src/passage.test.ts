@@ -102,6 +102,24 @@ describe('parsePassageHandbook', () => {
     expect(parsed!.lessons[0].sentences[1].wordNotes?.map((n) => n.surface)).toEqual(['を', '読みます'])
   })
 
+  it('accepts 逐词解析 heading with trailing colon', () => {
+    const md = [
+      '# 【课文整理】第001课',
+      '## 课文1：测试',
+      '| 原文 | 假名注音 | 中文解释 |',
+      '| --- | --- | --- |',
+      '| 私は学生です。 | わたしはがくせいです。 | 我是学生。 |',
+      '**逐词解析**：',
+      '【私は学生です。】',
+      '- は［助词］わ：提示主题',
+      '**语法考点**：',
+      '- です：礼貌判断',
+    ].join('\n')
+    const parsed = parsePassageHandbook(md)
+    expect(parsed!.lessons[0].wordNotes?.map((n) => n.surface)).toEqual(['は'])
+    expect(parsed!.lessons[0].sentences[0].grammar?.some((g) => g.name.includes('です'))).toBe(true)
+  })
+
   it('parses 逐词解析 bullet lines', () => {
     expect(parseWordNoteLine('は［助词］わ：提示主题')).toMatchObject({
       surface: 'は',

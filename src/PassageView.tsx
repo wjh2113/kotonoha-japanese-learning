@@ -348,6 +348,11 @@ export function PassageView({
           for (const id of upsertIds) {
             const passage = passagesRef.current.find((item) => item.id === id)
             if (!passage || isTransientPassage(passage)) continue
+            // 轻量列表行没有句子明细，禁止回写，避免把逐词解析等 analysis 清空
+            if ((!passage.sentences || !passage.sentences.length) && (passage.sentenceCount || 0) > 0) {
+              dirtyUpserts.current.add(id)
+              continue
+            }
             const response = await apiFetch(`/api/passages/${encodeURIComponent(id)}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
