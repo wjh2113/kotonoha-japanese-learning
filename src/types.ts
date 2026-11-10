@@ -89,6 +89,14 @@ export type PassageGrammar = {
   explanation: string
 }
 
+/** 课文下的诸词解析：助词、动词、助动词等逐词说明 */
+export type PassageWordNote = {
+  surface: string
+  partOfSpeech: string
+  reading: string
+  explanation: string
+}
+
 export type PassageSentence = {
   id: string
   text: string
@@ -112,6 +120,8 @@ export type Passage = {
   title: string
   sourceText: string
   sentences: PassageSentence[]
+  /** 本章诸词解析（助词/动词等），导入自 **诸词解析** */
+  wordNotes?: PassageWordNote[]
   /** Present on light list payloads when sentences are omitted. */
   sentenceCount?: number
   createdAt: number

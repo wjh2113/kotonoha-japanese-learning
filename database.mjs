@@ -591,10 +591,19 @@ export function createDatabase(connectionString) {
         sentenceCount: sentences.length,
       }
     }
+    const wordNotes = Array.isArray(analysis.wordNotes)
+      ? analysis.wordNotes.slice(0, 40).map((note) => ({
+        surface: text(note?.surface).slice(0, 40),
+        partOfSpeech: text(note?.partOfSpeech).slice(0, 40),
+        reading: text(note?.reading).slice(0, 40),
+        explanation: text(note?.explanation).slice(0, 400),
+      })).filter((note) => note.surface && note.explanation)
+      : []
     return {
       ...base,
       sourceText: row.source_text,
       sentences,
+      wordNotes,
       sentenceCount: sentences.length,
     }
   }
@@ -665,9 +674,18 @@ export function createDatabase(connectionString) {
           : [],
       }))
       : []
+    const wordNotes = Array.isArray(passage.wordNotes)
+      ? passage.wordNotes.slice(0, 40).map((note) => ({
+        surface: text(note?.surface).slice(0, 40),
+        partOfSpeech: text(note?.partOfSpeech).slice(0, 40),
+        reading: text(note?.reading).slice(0, 40),
+        explanation: text(note?.explanation).slice(0, 400),
+      })).filter((note) => note.surface && note.explanation)
+      : []
     const progress = passage.progress && typeof passage.progress === 'object' ? passage.progress : {}
     return {
       sentences,
+      wordNotes,
       bookId: text(passage.bookId).slice(0, 40),
       bookName: text(passage.bookName).slice(0, 80),
       lessonId: text(passage.lessonId).slice(0, 40),

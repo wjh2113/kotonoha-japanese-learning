@@ -2533,9 +2533,30 @@ body { background: var(--cream); color: var(--ink); }
 .passage-furi { color: #a3a99a; font-size: 11px; }
 .passage-bilingual-tr { color: #8b9180; font-size: 14px; line-height: 1.6; padding-top: 2px; }
 .passage-grammar-block { margin-top: 8px; }
+.passage-wordnotes-block { margin-top: 12px; }
 .passage-grammar-block h4 {
   margin: 0 0 10px; display: flex; align-items: center; gap: 7px; font-size: 14px; color: var(--red-dark);
 }
+.passage-wordnotes-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.passage-wordnotes-cards article {
+  border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: #fff;
+  display: grid; gap: 8px;
+}
+.passage-wordnotes-cards header {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.passage-wordnote-speak {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 0; background: transparent; padding: 0; cursor: pointer; text-align: left; color: inherit;
+}
+.passage-wordnote-speak b { font-size: 16px; color: #1f2a22; }
+.passage-wordnote-speak small { color: #8b9180; font-size: 12px; }
+.passage-wordnote-speak svg { color: #2f6a45; }
+.passage-wordnotes-cards code {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  background: #eef5f0; color: #2f6a45; font-size: 11px; font-weight: 650;
+}
+.passage-wordnotes-cards p { margin: 0; font-size: 13px; line-height: 1.55; color: #555960; }
 .passage-grammar-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .passage-grammar-cards article {
   border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: #fff;
@@ -2575,7 +2596,7 @@ body { background: var(--cream); color: var(--ink); }
   .passage-workspace.catalog-hidden { grid-template-columns: minmax(0, 1fr); }
   .passage-bilingual-row { grid-template-columns: 28px 1fr; }
   .passage-bilingual-tr { grid-column: 2; }
-  .passage-grammar-cards, .intensive-dual { grid-template-columns: 1fr; }
+  .passage-grammar-cards, .passage-wordnotes-cards, .intensive-dual { grid-template-columns: 1fr; }
 }
 @media (max-width: 900px) {
   .passage-workspace { grid-template-columns: 1fr; }
@@ -2848,7 +2869,8 @@ body { background: var(--cream); color: var(--ink); }
   margin-top: 14px; padding: 14px; border-radius: 16px;
   border: 1px solid #e5ebe0; background: #fff;
 }
-.passage-mobile .passage-grammar-cards { grid-template-columns: 1fr; gap: 12px; }
+.passage-mobile .passage-grammar-cards,
+.passage-mobile .passage-wordnotes-cards { grid-template-columns: 1fr; gap: 12px; }
 .passage-mobile .passage-grammar-cards article {
   display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: #f6f8f3;
   border: 0;

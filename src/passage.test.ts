@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assembleLessonHandbook, chunkItems, extractPassageVocab, unusedPassageVocab, isTransientPassage, listCatalogLessons, listPassageBooks, mergeAnalyzedSentences, mergePassageLessons, MAX_PASSAGES, orderPassagesByCatalog, catalogOptionLabel, chapterOptionLabel, passageLessonKey, PASSAGE_ANALYZE_CHUNK, PASSAGE_ANALYZE_CONCURRENCY, passageNeedsAnalysis, passageProgressSummary, parsePassageHandbook, parsePassageTable, recordSentenceScore, recoverInterruptedIngest, canonicalLessonName, splitLessonHandbook, splitPassageAndGrammarMarkdown, withGrammarImportMeta } from './passage'
+import { assembleLessonHandbook, chunkItems, extractPassageVocab, unusedPassageVocab, isTransientPassage, listCatalogLessons, listPassageBooks, mergeAnalyzedSentences, mergePassageLessons, MAX_PASSAGES, orderPassagesByCatalog, catalogOptionLabel, chapterOptionLabel, passageLessonKey, PASSAGE_ANALYZE_CHUNK, PASSAGE_ANALYZE_CONCURRENCY, passageNeedsAnalysis, passageProgressSummary, parsePassageHandbook, parsePassageTable, parseWordNoteLine, recordSentenceScore, recoverInterruptedIngest, canonicalLessonName, splitLessonHandbook, splitPassageAndGrammarMarkdown, withGrammarImportMeta } from './passage'
 import type { Passage } from './types'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -73,8 +73,34 @@ describe('parsePassageHandbook', () => {
     expect(parsed!.lessons[0].sentences[0].translation).toMatch(/佐藤/)
     expect(parsed!.lessons[0].sentences[0].tokens.some((token) => token.surface === '私' && token.reading === 'わたし')).toBe(true)
     expect(parsed!.lessons[0].sentences.at(-1)!.grammar.length).toBeGreaterThanOrEqual(1)
+    expect(parsed!.lessons[0].wordNotes?.length || 0).toBeGreaterThanOrEqual(4)
+    expect(parsed!.lessons[0].wordNotes?.[0]).toMatchObject({
+      surface: 'は',
+      partOfSpeech: '助词',
+      reading: 'わ',
+    })
     expect(parsed!.lessons[1].title).toMatch(/课文2/)
     expect(parsed!.lessons[2].sentences.length).toBeGreaterThanOrEqual(4)
+    expect(parsed!.lessons[2].wordNotes?.some((note) => note.surface === 'を')).toBe(true)
+  })
+
+  it('parses 诸词解析 bullet lines', () => {
+    expect(parseWordNoteLine('は［助词］わ：提示主题')).toMatchObject({
+      surface: 'は',
+      partOfSpeech: '助词',
+      reading: 'わ',
+      explanation: '提示主题',
+    })
+    expect(parseWordNoteLine('食べます［动词・ます形］たべます：食べる的礼貌体')).toMatchObject({
+      surface: '食べます',
+      partOfSpeech: '动词・ます形',
+      reading: 'たべます',
+    })
+    expect(parseWordNoteLine('です（助动词）：礼貌判断')).toMatchObject({
+      surface: 'です',
+      partOfSpeech: '助动词',
+      explanation: '礼貌判断',
+    })
   })
 
   it('assembles split passage / vocab / grammar back into one handbook', () => {

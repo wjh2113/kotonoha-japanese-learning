@@ -10,7 +10,7 @@ import { isPassagePlaceholder, looksLikeErrorDocument, publicApiMessage } from '
 import { loadPassagesBundle, savePassagesBundle } from './offline-cache'
 import {
   canonicalLessonName, chapterOptionLabel, grammarHighlightTerms, hasChineseTranslation, highlightGrammarInText, isTransientPassage,
-  listCatalogLessons, mergePassageBooks, mergePassageLessons, normalizePassageSentence, MAX_PASSAGES,
+  listCatalogLessons, mergePassageBooks, mergePassageLessons, normalizePassageSentence, normalizePassageWordNotes, MAX_PASSAGES,
   orderPassagesByCatalog, passageLessonKey, parsePassageHandbook, recordSentenceDictation, recordSentenceScore,
   recoverInterruptedIngest, sentenceNeedsAnalysis, splitLessonHandbook, withGrammarImportMeta,
 } from './passage'
@@ -133,6 +133,7 @@ function hydratePassage(item: unknown): Passage | null {
   const sentenceCount = Number.isFinite(Number(record.sentenceCount))
     ? Math.max(0, Number(record.sentenceCount))
     : undefined
+  const wordNotes = normalizePassageWordNotes((record as Passage).wordNotes)
   const hydrated: Passage = {
     id,
     title: passageTitle(record.title),
@@ -146,6 +147,7 @@ function hydratePassage(item: unknown): Passage | null {
     status,
     statusText: String(record.statusText || ''),
     ...(sentenceCount !== undefined ? { sentenceCount } : {}),
+    ...(wordNotes.length ? { wordNotes } : {}),
     sentences: sentences.map((sentence) => {
       const next = normalizePassageSentence(sentence, uid())
       return { ...next, id: next.id || uid() }
@@ -188,6 +190,7 @@ export function PassageView({
   const [playLoop, setPlayLoop] = useState(false)
   const [mobileCatalog, setMobileCatalog] = useState(false)
   const [grammarOpen, setGrammarOpen] = useState(true)
+  const [wordNotesOpen, setWordNotesOpen] = useState(true)
   const persistError = useRef(false)
   const persistEnabled = useRef(false)
   const serverSyncEnabled = useRef(false)
@@ -591,6 +594,7 @@ export function PassageView({
         lessonId: lesson.id,
         lessonName: lesson.name,
         sentences: chapter.sentences,
+        ...(chapter.wordNotes?.length ? { wordNotes: chapter.wordNotes } : {}),
       }
       persistEnabled.current = true
       commitPassages([stub, ...passagesRef.current.filter((item) => item.id !== stub.id)])
@@ -1328,6 +1332,51 @@ export function PassageView({
                           )
                         })}
                       </ol>
+
+                      <section className={`passage-grammar-block passage-wordnotes-block${wordNotesOpen ? ' open' : ''}`} aria-label="诸词解析">
+                        <button
+                          type="button"
+                          className="passage-grammar-toggle"
+                          onClick={() => setWordNotesOpen((open) => !open)}
+                          aria-expanded={wordNotesOpen}
+                        >
+                          <span><BookOpen size={15} strokeWidth={1.6} />诸词解析</span>
+                          <ChevronDown size={18} strokeWidth={1.7} />
+                        </button>
+                        {wordNotesOpen && (
+                          (passage.wordNotes && passage.wordNotes.length) ? (
+                            <div className="passage-wordnotes-cards">
+                              {passage.wordNotes.map((note, index) => (
+                                <article key={`${note.surface}-${index}`}>
+                                  <header>
+                                    <button
+                                      type="button"
+                                      className="passage-wordnote-speak"
+                                      aria-label={`播放 ${note.surface}`}
+                                      onPointerDown={() => unlockSpeech()}
+                                      onClick={() => {
+                                        const line = spokenJapanese(note.reading || note.surface)
+                                        if (!line.trim()) return
+                                        void speakJapanese(line, voiceGender, { sentence: true })
+                                      }}
+                                    >
+                                      <b className="jp">{note.surface}</b>
+                                      {note.reading ? <small>{note.reading}</small> : null}
+                                      <Volume2 size={14} strokeWidth={1.8} aria-hidden />
+                                    </button>
+                                    {note.partOfSpeech ? <code>{note.partOfSpeech}</code> : null}
+                                  </header>
+                                  <p>{note.explanation}</p>
+                                </article>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="passage-grammar-empty">
+                              本课暂无诸词解析。导入手册时可在课文表后写「**诸词解析**」列表。
+                            </p>
+                          )
+                        )}
+                      </section>
 
                       <section className={`passage-grammar-block${grammarOpen ? ' open' : ''}`} aria-label="本课语法说明">
                         <button

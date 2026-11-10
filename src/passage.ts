@@ -1,6 +1,6 @@
 import { isPassagePlaceholder, looksLikeErrorDocument, PASSAGE_OCR_PLACEHOLDER } from './error-text'
 import { looksLikeVocabularyTerm } from './lexeme'
-import type { ImportDraft, Passage, PassageSentence, SentenceProgress } from './types'
+import type { ImportDraft, Passage, PassageSentence, PassageWordNote, SentenceProgress } from './types'
 import { uid } from './utils'
 
 const PARTICLES = /^(は|が|を|に|の|と|も|で|へ|や|か|ね|よ|な|だ|です|ます|した|して)$/
@@ -357,6 +357,7 @@ export type PassageLessonDraft = {
   learningGoal?: string
   sourceText: string
   sentences: PassageSentence[]
+  wordNotes?: PassageWordNote[]
 }
 
 export type ParsedPassageImport = {
@@ -477,13 +478,137 @@ function parseHandbookGrammarBullets(block: string): PassageSentence['grammar'] 
   return points.slice(0, 12)
 }
 
+/** 解析单条诸词：は［助词］わ：说明 / は［助词］：说明 / は（助词）：说明 */
+export function parseWordNoteLine(raw: string): PassageWordNote | null {
+  const text = String(raw || '').replace(/^[-*・]\s+/, '').replace(/^\d+[\.、]\s*/, '').trim()
+  if (!text) return null
+  const withReading = text.match(/^(.+?)［(.+?)］\s*([ぁ-んァ-ンー]*)\s*[：:]\s*(.+)$/)
+  if (withReading) {
+    return {
+      surface: withReading[1].trim(),
+      partOfSpeech: withReading[2].trim(),
+      reading: withReading[3].trim(),
+      explanation: withReading[4].trim(),
+    }
+  }
+  const withPos = text.match(/^(.+?)［(.+?)］\s*[：:]\s*(.+)$/)
+  if (withPos) {
+    return {
+      surface: withPos[1].trim(),
+      partOfSpeech: withPos[2].trim(),
+      reading: '',
+      explanation: withPos[3].trim(),
+    }
+  }
+  const paren = text.match(/^(.+?)[（(](.+?)[）)]\s*[：:]\s*(.+)$/)
+  if (paren) {
+    return {
+      surface: paren[1].trim(),
+      partOfSpeech: paren[2].trim(),
+      reading: '',
+      explanation: paren[3].trim(),
+    }
+  }
+  const plain = text.match(/^(.+?)\s*[：:]\s*(.+)$/)
+  if (plain && /[\u3040-\u30ff\u4e00-\u9fff]/.test(plain[1])) {
+    return {
+      surface: plain[1].trim(),
+      partOfSpeech: '',
+      reading: '',
+      explanation: plain[2].trim(),
+    }
+  }
+  return null
+}
+
+function parseHandbookWordNotes(block: string): PassageWordNote[] {
+  const notes: PassageWordNote[] = []
+  const seen = new Set<string>()
+  const lines = String(block || '').replace(/\r\n/g, '\n').split('\n')
+  // 先尝试表格：| 词语 | 词性 | 读音 | 用法说明 |
+  const tableLines = lines.filter((line) => line.trim().startsWith('|'))
+  if (tableLines.length >= 2) {
+    const rows = tableLines
+      .map((line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim()))
+      .filter((row) => row.length && !row.every((cell) => /^:?-{3,}:?$/.test(cell.replace(/\s/g, ''))))
+    if (rows.length >= 2) {
+      const header = rows[0].map((cell) => cell.toLowerCase())
+      const find = (pattern: RegExp) => header.findIndex((cell) => pattern.test(cell))
+      let surfaceIdx = find(/词语|单词|表记|surface|词/)
+      let posIdx = find(/词性|品詞|pos/)
+      let readingIdx = find(/读音|假名|読み|reading/)
+      let explainIdx = find(/用法|说明|释义|解説|explanation|meaning/)
+      if (surfaceIdx < 0) surfaceIdx = 0
+      if (posIdx < 0) posIdx = 1
+      if (readingIdx < 0) readingIdx = rows[0].length >= 4 ? 2 : -1
+      if (explainIdx < 0) explainIdx = rows[0].length >= 4 ? 3 : 2
+      for (const row of rows.slice(1)) {
+        const surface = row[surfaceIdx] || ''
+        const explanation = row[explainIdx] || ''
+        if (!surface || !explanation) continue
+        const key = `${surface}|${explanation}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        notes.push({
+          surface: surface.slice(0, 40),
+          partOfSpeech: (row[posIdx] || '').slice(0, 40),
+          reading: (readingIdx >= 0 ? row[readingIdx] || '' : '').slice(0, 40),
+          explanation: explanation.slice(0, 400),
+        })
+      }
+      if (notes.length) return notes.slice(0, 40)
+    }
+  }
+  for (const line of lines) {
+    const bullet = line.trim().match(/^[-*・]\s+(.+)$/) || line.trim().match(/^\d+[\.、]\s*(.+)$/)
+    if (!bullet) continue
+    const note = parseWordNoteLine(bullet[1])
+    if (!note) continue
+    const key = `${note.surface}|${note.explanation}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    notes.push({
+      surface: note.surface.slice(0, 40),
+      partOfSpeech: note.partOfSpeech.slice(0, 40),
+      reading: note.reading.slice(0, 40),
+      explanation: note.explanation.slice(0, 400),
+    })
+  }
+  return notes.slice(0, 40)
+}
+
+export function normalizePassageWordNotes(raw: unknown): PassageWordNote[] {
+  if (!Array.isArray(raw)) return []
+  const notes: PassageWordNote[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as Record<string, unknown>
+    const surface = String(row.surface || '').trim().slice(0, 40)
+    const explanation = String(row.explanation || '').trim().slice(0, 400)
+    if (!surface || !explanation) continue
+    const key = `${surface}|${explanation}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    notes.push({
+      surface,
+      partOfSpeech: String(row.partOfSpeech || '').trim().slice(0, 40),
+      reading: String(row.reading || '').trim().slice(0, 40),
+      explanation,
+    })
+  }
+  return notes.slice(0, 40)
+}
+
 function parseHandbookLessonBody(title: string, body: string): PassageLessonDraft | null {
   const lines = String(body || '').replace(/\r\n/g, '\n').split('\n')
   let learningGoal = ''
   const tableLines: string[] = []
   let inTable = false
   let grammarBlock = ''
+  let wordNotesBlock = ''
   let inGrammar = false
+  let inWordNotes = false
 
   for (const rawLine of lines) {
     const line = rawLine.trim()
@@ -492,20 +617,41 @@ function parseHandbookLessonBody(title: string, body: string): PassageLessonDraf
     if (/^学习目标\s*[：:]/.test(line)) {
       learningGoal = line.replace(/^学习目标\s*[：:]\s*/, '').trim()
       inGrammar = false
+      inWordNotes = false
+      continue
+    }
+    if (/^\*{0,2}诸词解析\*{0,2}\s*$/.test(line) || /^#{1,6}\s*诸词解析/.test(line)) {
+      inWordNotes = true
+      inGrammar = false
+      inTable = false
       continue
     }
     if (/^\*{0,2}语法考点\*{0,2}\s*$/.test(line) || /^#{1,6}\s*语法考点/.test(line)) {
       inGrammar = true
+      inWordNotes = false
       inTable = false
       continue
     }
     if (line.startsWith('|')) {
+      if (inWordNotes) {
+        wordNotesBlock += `${line}\n`
+        continue
+      }
+      if (inGrammar) {
+        grammarBlock += `${line}\n`
+        continue
+      }
       inTable = true
       inGrammar = false
+      inWordNotes = false
       tableLines.push(line)
       continue
     }
     if (inTable && !line.startsWith('|')) inTable = false
+    if (inWordNotes) {
+      wordNotesBlock += `${line}\n`
+      continue
+    }
     if (inGrammar) {
       grammarBlock += `${line}\n`
       continue
@@ -520,11 +666,13 @@ function parseHandbookLessonBody(title: string, body: string): PassageLessonDraf
     const seen = new Set(last.grammar.map((point) => point.name))
     last.grammar = [...last.grammar, ...grammar.filter((point) => !seen.has(point.name))].slice(0, 12)
   }
+  const wordNotes = parseHandbookWordNotes(wordNotesBlock)
   return {
     title: title.slice(0, 80) || '课文',
     learningGoal: learningGoal.slice(0, 200) || undefined,
     sourceText: table.sourceText,
     sentences: table.sentences,
+    ...(wordNotes.length ? { wordNotes } : {}),
   }
 }
 
@@ -536,6 +684,8 @@ function parseHandbookLessonBody(title: string, body: string): PassageLessonDraf
  * | 原文 | 假名注音 | 中文解释 |
  * **语法考点**
  * - …
+ * **诸词解析**
+ * - は［助词］わ：……
  * 一篇文件可含多章节，每章节拆成独立 Passage。上传内容原样入库，不调用模型。
  */
 export function parsePassageHandbook(raw: string): ParsedPassageImport | null {
