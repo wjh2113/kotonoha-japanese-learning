@@ -6,12 +6,12 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-/** Align with the reader speed menu after CosyVoice 1.25 mapping. */
-export const TTS_SPEED_STEPS = [0.94, 1.25, 1.56, 1.88]
+/** 与课文播放栏倍速档位一致：0.75 / 1 / 1.25 / 1.5（不再把 1x 暗中抬到 1.25）。 */
+export const TTS_SPEED_STEPS = [0.75, 1, 1.25, 1.5]
 
 export function snapTtsSpeed(speed) {
   const n = Number(speed)
-  if (!Number.isFinite(n) || n <= 0 || Math.abs(n - 1) < 0.02) return 1.25
+  if (!Number.isFinite(n) || n <= 0) return 1
   return TTS_SPEED_STEPS.reduce((best, step) => (Math.abs(step - n) < Math.abs(best - n) ? step : best))
 }
 

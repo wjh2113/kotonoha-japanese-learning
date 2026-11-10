@@ -6,10 +6,11 @@ import { createTtsCache, normalizeTtsText, snapTtsSpeed, ttsCacheKey } from './t
 
 describe('tts cache', () => {
   it('snaps speeds onto lesson steps', () => {
-    expect(snapTtsSpeed(1)).toBe(1.25)
+    expect(snapTtsSpeed(1)).toBe(1)
+    expect(snapTtsSpeed(0.75)).toBe(0.75)
     expect(snapTtsSpeed(1.25)).toBe(1.25)
     expect(snapTtsSpeed(1.3)).toBe(1.25)
-    expect(snapTtsSpeed(1.5)).toBe(1.56)
+    expect(snapTtsSpeed(1.5)).toBe(1.5)
   })
 
   it('normalizes whitespace so the same sentence hits', () => {
