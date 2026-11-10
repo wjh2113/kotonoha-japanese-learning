@@ -880,9 +880,12 @@ export function PassageView({
     const s = sec % 60
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
   })()
-  const lessonSuggestions = lessons
-    .filter((item) => !draftBookId || item.bookId === draftBookId)
-    .map((item) => item.name)
+  const lessonSuggestions = [...new Set(
+    lessons
+      .filter((item) => !draftBookId || item.bookId === draftBookId)
+      .map((item) => canonicalLessonName(item.name) || item.name)
+      .filter(Boolean),
+  )]
 
   const chapterWordNotes = passage ? flattenPassageWordNotes(passage) : []
   const sentenceWordGroups = (passage?.sentences || [])
@@ -910,8 +913,11 @@ export function PassageView({
       setNotice('手机端仅支持练习，请在电脑端上传课文')
       return
     }
-    const firstBookId = books[0]?.id
-    if (firstBookId) setDraftBookId((current) => current || firstBookId)
+    // 预填当前正在看的课本/课时；这是可编辑输入框，不是「只有这一课」
+    const currentBookId = passage?.bookId || books[0]?.id || ''
+    if (currentBookId) setDraftBookId(currentBookId)
+    const currentLesson = canonicalLessonName(String(passage?.lessonName || '').trim())
+    setDraftLessonName(currentLesson)
     setChapterPreview([])
     setUploadOpen(true)
   }
@@ -1565,7 +1571,7 @@ export function PassageView({
               <a className="secondary-button import-template-link" href="/templates/课文导入模版.md" download="课文导入模版.md">
                 下载导入模版
               </a>
-              <small>支持：单文件 .md，或 zip（课文 Markdown + 单词表 xlsx/md + 语法 md）。课时规范成第007课。</small>
+              <small>支持：单文件 .md，或 zip（课文 Markdown + 单词表 xlsx/md + 语法 md）。课时写成第009课这种格式。</small>
             </div>
             <label className="passage-add-title">课本
               <span className="passage-book-row">
@@ -1580,9 +1586,10 @@ export function PassageView({
               <input
                 list="passage-lesson-suggestions"
                 value={draftLessonName}
-                placeholder="例如：第007课（与单词单元、语法课号一致）"
+                placeholder="输入或点选，例如：第009课"
                 onChange={(event) => setDraftLessonName(event.target.value.slice(0, 80))}
               />
+              <small className="passage-lesson-hint">可直接改成第009课 / 第010课；下拉建议来自已有课时，不是只有当前这一课。</small>
               <datalist id="passage-lesson-suggestions">
                 {lessonSuggestions.map((name) => <option key={name} value={name} />)}
               </datalist>
