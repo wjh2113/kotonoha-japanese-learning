@@ -152,7 +152,7 @@ describe('speakJapanese mobile gesture safety', () => {
     const url = String(fetchMock.mock.calls[0]?.[0] || '')
     expect(url).toContain('/api/tts')
     expect(url).toContain('gender=female')
-    expect(url).toContain('speed=1.25')
+    expect(url).toContain('speed=1')
     expect(speechSynthesis.speak).not.toHaveBeenCalled()
 
     await speakJapanese('これは本です。', 'female', { sentence: true })
@@ -193,11 +193,11 @@ describe('speakJapanese mobile gesture safety', () => {
     expect(spoken[0]?.text).toBe('花')
   })
 
-  it('maps 1x reader speed to a quicker CosyVoice pace', async () => {
+  it('keeps reader speed equal to CosyVoice pace', async () => {
     const { resolveGatewayTtsSpeed } = await import('./speech')
-    expect(resolveGatewayTtsSpeed(1)).toBe(1.25)
-    expect(resolveGatewayTtsSpeed(0.75)).toBe(0.94)
-    expect(resolveGatewayTtsSpeed(1.5)).toBe(1.88)
+    expect(resolveGatewayTtsSpeed(1)).toBe(1)
+    expect(resolveGatewayTtsSpeed(0.75)).toBe(0.75)
+    expect(resolveGatewayTtsSpeed(1.5)).toBe(1.5)
   })
 
   it('zeros trailing low-energy samples that cause CosyVoice hiss', async () => {

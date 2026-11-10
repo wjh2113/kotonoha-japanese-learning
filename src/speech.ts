@@ -18,11 +18,11 @@ let activeGain: GainNode | null = null
 const blobMemo = new Map<string, Promise<Blob>>()
 const BLOB_MEMO_MAX = 80
 
-/** CosyVoice 1.0 is leisurely; 1x in the reader maps to a slightly quicker lesson pace. */
+/** 界面倍速与 CosyVoice speed 对齐（学习场景以听清为准，不再把 1x 抬到 1.25）。 */
 export function resolveGatewayTtsSpeed(userSpeed = 1) {
   const n = Number(userSpeed)
   const base = Number.isFinite(n) && n > 0 ? n : 1
-  return Math.min(2, Math.max(0.5, Math.round(base * 1.25 * 100) / 100))
+  return Math.min(2, Math.max(0.5, Math.round(base * 100) / 100))
 }
 
 /** Find the last frame that still has speech energy. */
