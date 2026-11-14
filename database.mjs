@@ -226,6 +226,7 @@ export function createDatabase(connectionString) {
     await dedupePassageChapters()
     await ensureLessonsFromPassages()
     await seedDefaultGrammarLessons()
+    await dedupeGrammarLessons()
   }
 
   /** 课文里已有 lessonId/lessonName，但目录表被整表删除抹掉时，补回课时行。 */
@@ -1068,6 +1069,10 @@ export function createDatabase(connectionString) {
     const progress = validateGrammarProgress(input?.progress)
     const sourceMarkdown = text(input?.sourceMarkdown).slice(0, 200_000)
     const sortOrder = Number.isFinite(Number(input?.sortOrder)) ? Number(input.sortOrder) : Number(lesson.lesson) || 0
+    const course = text(lesson.course).slice(0, 80)
+    const unitNo = Number(lesson.unit) || 0
+    const lessonNo = Number(lesson.lesson) || 0
+    const lessonId = text(lesson.id).slice(0, 80)
     await pool.query(
       `INSERT INTO grammar_lessons (
          id, course, unit_no, unit_title, lesson_no, title, summary, source_name,
@@ -1095,11 +1100,11 @@ export function createDatabase(connectionString) {
          sort_order = EXCLUDED.sort_order,
          updated_at = NOW()`,
       [
-        text(lesson.id).slice(0, 80),
-        text(lesson.course).slice(0, 80),
-        Number(lesson.unit) || 0,
+        lessonId,
+        course,
+        unitNo,
         text(lesson.unitTitle).slice(0, 80),
-        Number(lesson.lesson) || 0,
+        lessonNo,
         text(lesson.title).slice(0, 120),
         text(lesson.summary).slice(0, 500),
         text(lesson.sourceName).slice(0, 120),
@@ -1110,7 +1115,52 @@ export function createDatabase(connectionString) {
         Boolean(input?.replaceProgress),
       ],
     )
-    return getGrammarLesson(lesson.id)
+    // 同课程同课号只留当前这份，清掉历史错位/【语法课】前缀造成的重复卡
+    if (lessonNo > 0) {
+      await pool.query(
+        `DELETE FROM grammar_lessons
+         WHERE course = $1 AND unit_no = $2 AND lesson_no = $3 AND id <> $4`,
+        [course, unitNo, lessonNo, lessonId],
+      )
+    }
+    return getGrammarLesson(lessonId)
+  }
+
+  /** 清理同课程同课号的重复语法卡：保留最新且标题与课号一致的一份。 */
+  const dedupeGrammarLessons = async () => {
+    const result = await pool.query(
+      `SELECT id, course, unit_no, lesson_no, title, updated_at
+       FROM grammar_lessons
+       WHERE lesson_no > 0
+       ORDER BY course, unit_no, lesson_no, updated_at DESC NULLS LAST, id`,
+    )
+    const keep = new Set()
+    const remove = []
+    const titleMatches = (title, lessonNo) => {
+      const n = Number(String(title || '').match(/第\s*(\d+)\s*课/)?.[1] || 0)
+      return n === lessonNo
+    }
+    const groups = new Map()
+    for (const row of result.rows) {
+      const key = `${row.course}|${row.unit_no}|${row.lesson_no}`
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(row)
+    }
+    for (const rows of groups.values()) {
+      if (rows.length === 1) {
+        keep.add(rows[0].id)
+        continue
+      }
+      const preferred = rows.find((row) => titleMatches(row.title, Number(row.lesson_no))) || rows[0]
+      keep.add(preferred.id)
+      for (const row of rows) {
+        if (row.id !== preferred.id) remove.push(row.id)
+      }
+    }
+    for (const id of remove) {
+      await pool.query('DELETE FROM grammar_lessons WHERE id = $1', [id])
+    }
+    return { removed: remove.length, kept: keep.size }
   }
 
   const patchGrammarProgress = async (id, progressInput) => {
@@ -1388,6 +1438,7 @@ export function createDatabase(connectionString) {
     listPassages, getPassage, replacePassages, upsertPassage, patchPassageProgress, replacePassageBooks, deletePassage,
     dedupePassageChapters, ensureLessonsFromPassages,
     listGrammarLessons, getGrammarLesson, upsertGrammarLesson, patchGrammarProgress, deleteGrammarLesson,
+    dedupeGrammarLessons,
     wipeLearningData,
     close: () => pool.end(),
   }

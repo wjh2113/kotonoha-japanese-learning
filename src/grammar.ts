@@ -280,17 +280,39 @@ function extractSummary(body: string) {
   return simple ? simple[1].trim() : ''
 }
 
+function lessonNumberFromText(raw: string) {
+  const n = Number(String(raw || '').match(/第\s*(\d+)\s*课/)?.[1] || String(raw || '').match(/(\d+)/)?.[1] || 0)
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+function normalizeGrammarTitle(raw: string, lessonNo: number) {
+  const cleaned = String(raw || '').replace(/^【语法课】\s*/, '').trim()
+  if (lessonNo > 0 && (/第\s*\d+\s*课/.test(cleaned) || !cleaned)) {
+    return `第${String(lessonNo).padStart(3, '0')}课`
+  }
+  return cleaned.slice(0, 120)
+}
+
 export function parseGrammarMarkdown(raw: string, sourceName = ''): GrammarLesson | null {
   const { meta, body } = parseFrontmatter(raw)
   const titleMatch = body.match(/^#\s+(.+)$/m)
-  const title = String(meta.title || titleMatch?.[1] || sourceName || '语法课').trim()
-  if (!title) return null
+  const rawTitle = String(meta.title || titleMatch?.[1] || sourceName || '语法课').replace(/^【语法课】\s*/, '').trim()
+  if (!rawTitle) return null
 
-  const lessonNo = Number(meta.lesson) || 0
+  const fromMeta = Number(meta.lesson) || 0
+  const fromTitle = lessonNumberFromText(rawTitle) || lessonNumberFromText(sourceName)
+  // 课号与标题不一致时以标题/文件名为准，避免「第7课」徽章配「第009课」标题
+  const lessonNo = (fromTitle > 0 && fromMeta > 0 && fromTitle !== fromMeta)
+    ? fromTitle
+    : (fromMeta || fromTitle || 0)
   const unitNo = Number(meta.unit) || 0
   const course = String(meta.course || '').trim() || '语法'
   const unitTitle = String(meta.unit_title || '').trim()
-  const id = slugify(`${course}-u${unitNo}-l${lessonNo}-${title}`)
+  const title = normalizeGrammarTitle(rawTitle, lessonNo)
+  // 有课号时 id 不含易变标题，同课再导入会覆盖而不是再长一张卡
+  const id = lessonNo > 0
+    ? slugify(`${course}-u${unitNo}-l${lessonNo}`)
+    : slugify(`${course}-u${unitNo}-l${lessonNo}-${title}`)
 
   const lines = body.split(/\r?\n/)
   type Seg = { kind: 'part' | 'point'; title: string; index?: number; start: number; end: number }

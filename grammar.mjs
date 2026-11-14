@@ -240,16 +240,30 @@ function extractSummary(body) {
   const simple = body.match(/^>\s*\*\*核心语法\*\*[：:]\s*(.+)$/m);
   return simple ? simple[1].trim() : "";
 }
+function lessonNumberFromText(raw) {
+  const n = Number(String(raw || "").match(/第\s*(\d+)\s*课/)?.[1] || String(raw || "").match(/(\d+)/)?.[1] || 0);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+function normalizeGrammarTitle(raw, lessonNo) {
+  const cleaned = String(raw || "").replace(/^【语法课】\s*/, "").trim();
+  if (lessonNo > 0 && (/第\s*\d+\s*课/.test(cleaned) || !cleaned)) {
+    return `\u7B2C${String(lessonNo).padStart(3, "0")}\u8BFE`;
+  }
+  return cleaned.slice(0, 120);
+}
 function parseGrammarMarkdown(raw, sourceName = "") {
   const { meta, body } = parseFrontmatter(raw);
   const titleMatch = body.match(/^#\s+(.+)$/m);
-  const title = String(meta.title || titleMatch?.[1] || sourceName || "\u8BED\u6CD5\u8BFE").trim();
-  if (!title) return null;
-  const lessonNo = Number(meta.lesson) || 0;
+  const rawTitle = String(meta.title || titleMatch?.[1] || sourceName || "\u8BED\u6CD5\u8BFE").replace(/^【语法课】\s*/, "").trim();
+  if (!rawTitle) return null;
+  const fromMeta = Number(meta.lesson) || 0;
+  const fromTitle = lessonNumberFromText(rawTitle) || lessonNumberFromText(sourceName);
+  const lessonNo = fromTitle > 0 && fromMeta > 0 && fromTitle !== fromMeta ? fromTitle : fromMeta || fromTitle || 0;
   const unitNo = Number(meta.unit) || 0;
   const course = String(meta.course || "").trim() || "\u8BED\u6CD5";
   const unitTitle = String(meta.unit_title || "").trim();
-  const id = slugify(`${course}-u${unitNo}-l${lessonNo}-${title}`);
+  const title = normalizeGrammarTitle(rawTitle, lessonNo);
+  const id = lessonNo > 0 ? slugify(`${course}-u${unitNo}-l${lessonNo}`) : slugify(`${course}-u${unitNo}-l${lessonNo}-${title}`);
   const lines = body.split(/\r?\n/);
   const heads = [];
   for (let i = 0; i < lines.length; i += 1) {

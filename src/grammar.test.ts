@@ -70,6 +70,24 @@ describe('parseGrammarMarkdown', () => {
     expect(lines.some((line) => line === '薄而平的物品')).toBe(false)
   })
 
+  it('aligns mismatched lesson meta with title and keeps a stable id', () => {
+    const raw = `---
+course: "羊驼日语"
+lesson: 7
+title: "第009课"
+---
+# 第009课
+## ① 测试
+**句型公式**
+- AはBです
+`
+    const lesson = parseGrammarMarkdown(raw, '第007课.md')
+    expect(lesson).not.toBeNull()
+    expect(lesson!.lesson).toBe(9)
+    expect(lesson!.title).toBe('第009课')
+    expect(lesson!.id).toBe('羊驼日语-u0-l9')
+  })
+
   it('tolerates section titles with trailing colon and keeps table rows + playable examples', () => {
     const raw = `---
 title: 容错语法

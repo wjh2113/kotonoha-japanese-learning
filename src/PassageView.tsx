@@ -584,7 +584,10 @@ export function PassageView({
       setNotice('未识别到「课文整理」手册格式。请使用下载的 .md 模版（含 ## 课文N 与「原文 / 假名注音 / 中文解释」表）。')
       return
     }
-    const lessonName = canonicalLessonName(draftLessonName.trim() || imported.documentTitle.trim())
+    // 手册标题里的课号优先于输入框残留（避免还留着第007课却导入第009课手册）
+    const fromDoc = canonicalLessonName(imported.documentTitle.trim())
+    const fromDraft = canonicalLessonName(draftLessonName.trim())
+    const lessonName = /^第\d{3}课$/.test(fromDoc) ? fromDoc : (fromDraft || fromDoc)
     if (!lessonName) {
       setNotice('请填写课时名称（例如：第007课）。也可在手册第一行写 # 【课文整理】第007课。')
       setChapterPreview(imported.lessons.map((item) => item.title))
@@ -672,7 +675,7 @@ export function PassageView({
       const packed = withGrammarImportMeta(grammarMarkdown, {
         course: book?.name || '',
         lessonName,
-        title: grammarMarkdown.match(/^#\s+(.+)$/m)?.[1] || lessonName,
+        title: lessonName,
       })
       const grammarLesson = parseGrammarMarkdown(packed, `${lessonName}.md`)
       if (!grammarLesson) {

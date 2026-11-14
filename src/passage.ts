@@ -463,9 +463,11 @@ export function withGrammarImportMeta(markdown: string, meta: { course?: string;
   const body = String(markdown || '').trim()
   if (!body) return ''
   if (/^---\s*\n/.test(body)) return body
-  const lesson = Number(String(meta.lessonName || '').match(/(\d+)/)?.[1] || 0)
+  // 标题与课号统一成「第009课」，避免 meta.lesson=7 但 title=第009课 生成重复卡片
+  const lessonName = canonicalLessonName(meta.lessonName || meta.title || '')
+  const lesson = Number(String(lessonName).match(/(\d+)/)?.[1] || 0)
   const course = String(meta.course || '').trim() || '语法'
-  const title = String(meta.title || '').trim()
+  const title = lessonName || String(meta.title || '').replace(/^【语法课】\s*/, '').trim()
   const quote = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
   const lines = ['---', `course: ${quote(course)}`, `lesson: ${lesson}`]
   if (title) lines.push(`title: ${quote(title)}`)
