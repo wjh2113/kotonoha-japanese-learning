@@ -8,7 +8,7 @@ REMOTE_DIR="${DEPLOY_PATH:-/opt/kotonoha-japanese-learning}"
 STAGING="/tmp/kotonoha-japanese-learning-deploy"
 PORT="${DEPLOY_PORT:-8791}"
 DOMAIN="${DEPLOY_DOMAIN:-japan.aidigitcloud.cn}"
-ACCESS_PASSWORD="${ACCESS_PASSWORD:-Kotonoha@2026}"
+ACCESS_PASSWORD="${ACCESS_PASSWORD:-Jonny@shanghai2026}"
 
 echo "==> Build locally"
 cd "${ROOT}"
