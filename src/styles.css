@@ -3174,3 +3174,14 @@ body { background: var(--cream); color: var(--ink); }
     background: #3f6b4f; color: #fff; font-style: normal; font-weight: 800;
   }
 }
+
+.account-panel { margin-bottom: 18px; font-size: 14px; overflow-wrap: anywhere; }
+.account-line { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.account-line strong, .account-user > div { flex: 1 1 180px; min-width: 0; }
+.account-panel button:not(.primary-button), .account-panel input { padding: 10px 12px; min-height: 42px; color: var(--ink); border: 1px solid var(--line); background: transparent; border-radius: 9px; }
+.account-panel input { min-width: 0; flex: 1 1 180px; font-size: 16px; }
+.account-panel button:hover { border-color: var(--red); }
+.account-user, .account-panel details { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
+.account-user small { display: block; margin-top: 5px; color: var(--muted); line-height: 1.6; }
+.account-panel p { font-size: 13px; margin: 14px 0; line-height: 1.6; }
+.account-panel summary { cursor: pointer; }

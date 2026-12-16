@@ -8,7 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(__dirname, '..')
 const DIST = path.join(ROOT, 'dist')
 const UPSTREAM = process.env.UPSTREAM || 'https://japan.aidigitcloud.cn'
-const PASSWORD = process.env.KOTONOHA_PASSWORD || 'Kotonoha@2026'
+const PASSWORD = process.env.KOTONOHA_PASSWORD || ''
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const PORT = Number(process.env.E2E_PORT || 4175)
 const SHOT_DIR = path.join(ROOT, 'tmp-e2e-shots')
@@ -135,7 +135,7 @@ async function main() {
 
     const login = await (await fetch(`${BASE}/api/auth/login`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ password: PASSWORD }),
+      body: JSON.stringify({ username: process.env.KOTONOHA_USER || 'admin', password: PASSWORD }),
     })).json()
     if (!login.token) {
       fail('api-login', JSON.stringify(login))
@@ -144,17 +144,18 @@ async function main() {
     ok('api-login')
 
     await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' })
-    await page.evaluate((token) => localStorage.setItem('kotonoha-access-token', token), login.token)
+    await page.evaluate((data) => localStorage.setItem('kotonoha-session-v2', JSON.stringify(data)), login)
     await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' })
     await page.waitForTimeout(3500)
     let body = (await page.locator('body').innerText()).replace(/\s+/g, ' ')
-    if (/请输入访问密码/.test(body)) {
+    if (/登录个人账号/.test(body)) {
+      await page.getByPlaceholder('账号').fill(process.env.KOTONOHA_USER || 'admin')
       await page.locator('input[type="password"]').fill(PASSWORD)
       await page.getByRole('button', { name: /进入/ }).click()
       await page.waitForTimeout(2500)
       body = (await page.locator('body').innerText()).replace(/\s+/g, ' ')
     }
-    if (/欢迎回来|继续学习|今日|单词|首页/.test(body) && !/请输入访问密码/.test(body)) ok('mobile-login')
+    if (/欢迎回来|继续学习|今日|单词|首页/.test(body) && !/登录个人账号/.test(body)) ok('mobile-login')
     else fail('mobile-login', body.slice(0, 180))
     await shot('01-home')
 
@@ -235,7 +236,7 @@ async function main() {
     await page.waitForTimeout(3500)
     await shot('05-offline')
     const offlineBody = (await page.locator('body').innerText()).replace(/\s+/g, ' ')
-    if (/请输入访问密码/.test(offlineBody) && !/离线|单词|课文|欢迎/.test(offlineBody)) {
+    if (/登录个人账号/.test(offlineBody) && !/离线|单词|课文|欢迎/.test(offlineBody)) {
       fail('offline-boot', offlineBody.slice(0, 180))
     } else {
       ok('offline-boot', offlineBody.slice(0, 80))

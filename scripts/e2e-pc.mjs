@@ -111,7 +111,7 @@ async function main() {
 
     const login = await (await fetch(`${BASE}/api/auth/login`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ password: PASSWORD }),
+      body: JSON.stringify({ username: process.env.KOTONOHA_USER || 'admin', password: PASSWORD }),
     })).json()
     if (!login.token) {
       fail('api-login', JSON.stringify(login))
@@ -151,18 +151,19 @@ async function main() {
     })
 
     await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' })
-    await page.evaluate((token) => localStorage.setItem('kotonoha-access-token', token), login.token)
+    await page.evaluate((data) => localStorage.setItem('kotonoha-session-v2', JSON.stringify(data)), login)
     await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' })
     await page.waitForTimeout(2500)
 
     let text = await bodyText()
-    if (/请输入访问密码/.test(text)) {
+    if (/登录个人账号/.test(text)) {
+      await page.getByPlaceholder('账号').fill(process.env.KOTONOHA_USER || 'admin')
       await page.locator('input[type="password"]').fill(PASSWORD)
       await page.getByRole('button', { name: /进入/ }).click()
       await page.waitForTimeout(2000)
       text = await bodyText()
     }
-    if (/欢迎回来|继续学习|今日/.test(text) && !/请输入访问密码/.test(text)) ok('login-ui')
+    if (/欢迎回来|继续学习|今日/.test(text) && !/登录个人账号/.test(text)) ok('login-ui')
     else fail('login-ui', text.slice(0, 160))
     await shot('01-home')
 

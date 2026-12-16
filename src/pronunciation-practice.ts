@@ -1,8 +1,9 @@
+import { scope } from './session'
 import { useEffect, useRef, useState } from 'react'
 import { apiFetch, readApiJson } from './api'
 import { publicApiMessage } from './error-text'
 
-const GATEWAY_PREF_KEY = 'kotonoha.preferSpeechGateway'
+const GATEWAY_PREF_KEY = scope + 'kotonoha.preferSpeechGateway'
 
 function browserSpeechSupported() {
   return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition)

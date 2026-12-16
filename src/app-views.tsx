@@ -1,3 +1,5 @@
+import { enter } from './session'
+import { AccountPanel } from './AccountPanel'
 import { Training } from './TrainingView'
 import { useContext, useEffect, useRef, useState } from 'react'
 import {
@@ -6,7 +8,7 @@ import {
   Mic, MoreHorizontal, NotebookPen, Palette, PanelLeft, PanelLeftClose, Pause, Plus, RefreshCw, Search, Settings, Sparkles, SquarePen,
   Sprout, Target, Trash2, Trophy, UploadCloud, UserRound, Volume2, X,
 } from 'lucide-react'
-import { apiFetch, apiUrl, setAccessToken } from './api'
+import { apiFetch, apiUrl } from './api'
 import { readVocabularyFile } from './docx'
 import { SettingsContext } from './settings-context'
 import { loadSpeechVoices, selectJapaneseVoice, speakJapanese } from './speech'
@@ -293,7 +295,7 @@ export function LibraryView({ units, unitId, onUnit, onImport, onNewUnit, onRena
         <div>
           <span className="eyebrow">VOCABULARY LIBRARY</span>
           <h1>我的词库</h1>
-          <p>{practiceOnly ? '选择单元后去学习、听写或测试。上传词库请在电脑端完成。' : '按单元管理词汇，并从「词汇手册」Excel 模版批量导入。'}</p>
+          <p>{practiceOnly ? '选择单元后去学习、听写或测试。教材由管理员在电脑端维护。' : '按单元管理词汇，并从「词汇手册」Excel 模版批量导入。'}</p>
         </div>
         {!practiceOnly && (
           <div className="hero-actions"><button className="secondary-button" onClick={onNewUnit}><Plus size={17} />新建单元</button><button className="primary-button" onClick={() => onImport(unitId)}><UploadCloud size={17} />上传到当前单元</button></div>
@@ -796,7 +798,8 @@ function WordDetail({ word, onEdit, onToggleStar, position, total, onPrevious, o
   )
 }
 
-export function AccessGate({ onUnlock }: { onUnlock: () => void }) {
+export function AccessGate() {
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -804,14 +807,13 @@ export function AccessGate({ onUnlock }: { onUnlock: () => void }) {
     if (!password.trim() || busy) return
     setBusy(true); setError('')
     try {
-      const response = await fetch(apiUrl('/api/auth/login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })
+      const response = await fetch(apiUrl('/api/auth/login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) })
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data.token) {
         setError(data.message || '密码错误')
         return
       }
-      setAccessToken(data.token)
-      onUnlock()
+      enter(data)
     } catch {
       setError('无法连接服务，请稍后重试')
     } finally { setBusy(false) }
@@ -821,10 +823,13 @@ export function AccessGate({ onUnlock }: { onUnlock: () => void }) {
       <section className="access-card">
         <span className="access-mark">語</span>
         <h1 id="access-title">言の葉</h1>
-        <p>请输入访问密码后继续学习</p>
+        <p>登录个人账号，继续学习</p>
+        <div className="access-row" style={{marginBottom:12}}>
+          <input autoFocus autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} placeholder="账号" />
+        </div>
         <div className="access-row">
-          <input type="password" autoFocus value={password} onChange={(event) => setPassword(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && submit()} placeholder="访问密码" />
-          <button className="primary-button" disabled={busy || !password.trim()} onClick={submit}>{busy ? '验证中…' : '进入'}</button>
+          <input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && submit()} placeholder="密码" />
+          <button className="primary-button" disabled={busy || !username.trim() || !password.trim()} onClick={submit}>{busy ? '验证中…' : '进入'}</button>
         </div>
         {error && <em>{error}</em>}
       </section>
@@ -1443,6 +1448,7 @@ export function SettingsView({ settings, onChange, starredCount = 0, errorBookCo
   }, [settings.voiceGender])
   return (
     <div className="page settings-page">
+      <AccountPanel />
       <section className="hub-hero"><div><span className="eyebrow">PREFERENCES</span><h1>个人设置</h1><p>设置头像和日语朗读音色。安卓可用 Chrome 菜单「添加到主屏幕」，像应用一样打开。</p></div></section>
       {onView && (
         <div className="me-shortcuts">
@@ -1462,7 +1468,7 @@ export function SettingsView({ settings, onChange, starredCount = 0, errorBookCo
         </div>
       )}
       <div className="settings-layout">
-        <section className="settings-card"><div className="settings-title"><UserRound /><div><h2>头像</h2><p>选择一个代表你的文字头像。</p></div></div><div className="avatar-options">{avatars.map((avatar) => <button key={avatar} className={settings.avatar === avatar ? 'active' : ''} onClick={() => onChange({ ...settings, avatar })}>{avatar}{settings.avatar === avatar && <CheckCircle2 />}</button>)}</div><label className="custom-avatar">自定义<input maxLength={2} value={settings.avatar} onChange={(event) => onChange({ ...settings, avatar: event.target.value || 'ゆ' })} /></label></section>
+        <section className="settings-card"><div className="settings-title"><UserRound /><div><h2>头像</h2><p>选择一个代表你的文字头像。</p></div></div><label className="account-line">昵称<input maxLength={32} value={settings.displayName || ''} onChange={e=>onChange({...settings,displayName:e.target.value})} placeholder="昵称" /></label><div className="avatar-options" style={{marginTop:14}}>{avatars.map((avatar) => <button key={avatar} className={settings.avatar === avatar ? 'active' : ''} onClick={() => onChange({ ...settings, avatar })}>{avatar}{settings.avatar === avatar && <CheckCircle2 />}</button>)}</div><label className="custom-avatar">自定义<input maxLength={2} value={settings.avatar} onChange={(event) => onChange({ ...settings, avatar: event.target.value || 'ゆ' })} /></label></section>
         <section className="settings-card"><div className="settings-title"><Palette /><div><h2>主题颜色</h2><p>选择整套界面的主色调，随时可换。</p></div></div><div className="voice-options theme-options">{([['matcha', '抹茶', '清新日式绿，默认'], ['aka', '绯红', '暖橘红'], ['ai', '黛蓝', '沉静书卷气']] as const).map(([id, name, desc]) => <button key={id} className={(settings.theme || 'matcha') === id ? 'active' : ''} onClick={() => onChange({ ...settings, theme: id })}><span className={`theme-swatch theme-swatch-${id}`} /><div><b>{name}</b><small>{desc}</small></div>{(settings.theme || 'matcha') === id && <CheckCircle2 />}</button>)}</div></section>
         <section className="settings-card"><div className="settings-title"><AudioLines /><div><h2>日语朗读音色</h2><p>系统会优先匹配设备中对应性别的日语语音。</p></div></div><div className="voice-options"><button className={settings.voiceGender === 'female' ? 'active' : ''} onClick={() => onChange({ ...settings, voiceGender: 'female' })}><span>女</span><div><b>女声</b><small>清晰、柔和</small></div>{settings.voiceGender === 'female' && <CheckCircle2 />}</button><button className={settings.voiceGender === 'male' ? 'active' : ''} onClick={() => onChange({ ...settings, voiceGender: 'male' })}><span>男</span><div><b>男声</b><small>沉稳、自然</small></div>{settings.voiceGender === 'male' && <CheckCircle2 />}</button></div><div className="voice-preview"><span><b>试听当前音色</b><small className="jp">こんにちは</small><em>{voiceStatus}</em></span><VolumeButton word={sample} /></div></section>
       </div>

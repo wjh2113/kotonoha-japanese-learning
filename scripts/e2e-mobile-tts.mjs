@@ -136,7 +136,7 @@ async function main() {
   try {
     const login = await (await fetch(`${BASE}/api/auth/login`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ password: PASSWORD }),
+      body: JSON.stringify({ username: process.env.KOTONOHA_USER || 'admin', password: PASSWORD }),
     })).json()
     if (!login.token) {
       fail('api-login', JSON.stringify(login))
@@ -145,12 +145,13 @@ async function main() {
     ok('api-login')
 
     await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' })
-    await page.evaluate((token) => localStorage.setItem('kotonoha-access-token', token), login.token)
+    await page.evaluate((data) => localStorage.setItem('kotonoha-session-v2', JSON.stringify(data)), login)
     await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' })
     await page.waitForTimeout(2800)
 
     let body = (await page.locator('body').innerText()).replace(/\s+/g, ' ')
-    if (/请输入访问密码/.test(body)) {
+    if (/登录个人账号/.test(body)) {
+      await page.getByPlaceholder('账号').fill(process.env.KOTONOHA_USER || 'admin')
       await page.locator('input[type="password"]').fill(PASSWORD)
       await page.getByRole('button', { name: /进入/ }).click()
       await page.waitForTimeout(2200)

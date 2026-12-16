@@ -1396,7 +1396,7 @@ export function createDatabase(connectionString) {
   }
 
   return {
-    initialize, health, getState, replaceState, patchSettings, patchWord,
+    initialize, health, mapWordRow, getState, replaceState, patchSettings, patchWord,
     listIncompleteWords, countIncompleteWords, updateWordLexicon, unitHasTerm, deleteWord,
     createUnit, patchUnit, deleteUnit, appendWords,
     listPassages, getPassage, replacePassages, upsertPassage, patchPassageProgress, replacePassageBooks, deletePassage,

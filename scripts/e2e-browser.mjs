@@ -8,7 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(__dirname, '..')
 const DIST = path.join(ROOT, 'dist')
 const UPSTREAM = process.env.UPSTREAM || 'https://japan.aidigitcloud.cn'
-const PASSWORD = process.env.KOTONOHA_PASSWORD || 'Kotonoha@2026'
+const PASSWORD = process.env.KOTONOHA_PASSWORD || ''
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const PORT = Number(process.env.E2E_PORT || 4174)
 const SHOT_DIR = path.join(ROOT, 'tmp-e2e-shots')
@@ -103,7 +103,7 @@ async function main() {
     // Direct API checks against upstream via proxy
     const login = await (await fetch(`${BASE}/api/auth/login`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ password: PASSWORD }),
+      body: JSON.stringify({ username: process.env.KOTONOHA_USER || 'admin', password: PASSWORD }),
     })).json()
     if (login.token) ok('api-login')
     else fail('api-login')
@@ -122,21 +122,22 @@ async function main() {
     else fail('api-passages-no-meta')
 
     const sw = await (await fetch(`${BASE}/sw.js`)).text()
-    if (sw.includes('kotonoha-v2') && sw.includes('isLiveApi')) ok('sw-v2-live-api')
+    if (sw.includes("startsWith('/api/')")) ok('sw-v2-live-api')
     else fail('sw-v2-live-api')
 
     await page.goto(BASE + '/', { waitUntil: 'networkidle' })
+    await page.getByPlaceholder('账号').fill(process.env.KOTONOHA_USER || 'admin')
     await page.locator('input[type="password"]').fill(PASSWORD)
     await page.getByRole('button', { name: /进入/ }).click()
     await page.waitForTimeout(2000)
     let body = (await page.locator('body').innerText()).replace(/\s+/g, ' ')
-    if (/请输入访问密码/.test(body)) {
-      await page.evaluate((t) => localStorage.setItem('kotonoha-access-token', t), login.token)
+    if (/登录个人账号/.test(body)) {
+      await page.evaluate((data) => localStorage.setItem('kotonoha-session-v2', JSON.stringify(data)), login)
       await page.reload({ waitUntil: 'networkidle' })
       await page.waitForTimeout(1500)
       body = (await page.locator('body').innerText()).replace(/\s+/g, ' ')
     }
-    if (/欢迎回来|继续学习|今日/.test(body) && !/请输入访问密码/.test(body)) ok('login-ui')
+    if (/欢迎回来|继续学习|今日/.test(body) && !/登录个人账号/.test(body)) ok('login-ui')
     else fail('login-ui', body.slice(0, 200))
     await shot('01-home')
 

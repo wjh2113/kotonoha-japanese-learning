@@ -7,7 +7,7 @@ vi.mock('@capacitor/core', () => ({
 }))
 
 vi.mock('./api', () => ({
-  apiUrl: (path: string) => path,
+  apiFetch: (path: string) => fetch(path),
 }))
 
 type FakeVoice = { lang: string; name: string; voiceURI: string }

@@ -1,7 +1,8 @@
+import { scope, session, leave } from './session'
 import { saveWord, retryWords, wordRevision } from './word-sync'
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, PanelLeft, PanelLeftClose } from 'lucide-react'
-import { apiFetch, apiUrl, AUTH_REQUIRED_EVENT, getAccessToken, setAccessToken } from './api'
+import { apiFetch, apiUrl, getAccessToken } from './api'
 import { initialUnits } from './data'
 import { isPracticeOnlyClient } from './device'
 import { HomeView } from './HomeView'
@@ -26,9 +27,9 @@ const DictationView = lazy(() => import('./DictationView').then((module) => ({ d
 const ErrorBookView = lazy(() => import('./ErrorBookView').then((module) => ({ default: module.ErrorBookView })))
 const GrammarView = lazy(() => import('./GrammarView').then((module) => ({ default: module.GrammarView })))
 
-const STORAGE_KEY = 'kotonoha-units-v1'
-const SETTINGS_KEY = 'kotonoha-settings-v1'
-const SIDEBAR_COLLAPSED_KEY = 'kotonoha-sidebar-collapsed'
+const STORAGE_KEY = scope + 'kotonoha-units-v1'
+const SETTINGS_KEY = scope + 'kotonoha-settings-v1'
+const SIDEBAR_COLLAPSED_KEY = scope + 'kotonoha-sidebar-collapsed'
 const COLORS = ['#dd5b43', '#668b87', '#d39a43', '#786f95', '#6d8d55']
 
 function readSidebarCollapsed(): boolean {
@@ -93,7 +94,7 @@ function App() {
 
   /** Pull authoritative vocab from server and refresh IndexedDB. Safe for phone (read-only). */
   const pullServerVocab = async (opts?: { quiet?: boolean; reason?: string }) => {
-    if (pullBusy.current) return false
+    if (pullBusy.current) return true
     pullBusy.current = true
     try {
       if (!await retryWords(setToast)) return true // Keep the offline copy until writes succeed.
@@ -102,7 +103,7 @@ function App() {
       if (!response.ok) throw new Error('DATABASE_READ_FAILED')
       const stored = await response.json() as { units?: Unit[]; settings?: AppSettings }
       if (wordRevision() !== revision) return true
-      if (!Array.isArray(stored.units) || !stored.units.length) return false
+      if (!Array.isArray(stored.units) || (!stored.units.length && !practiceOnly)) return false
       const prevWords = wordCountOf(unitsRef.current)
       const nextWords = wordCountOf(stored.units)
       const prevUnits = unitsRef.current.length
@@ -118,7 +119,9 @@ function App() {
       }
       return true
     } catch {
-      return false
+      if (opts?.quiet) throw new Error('DATABASE_READ_FAILED')
+      setToast('同步失败，仍使用本地缓存')
+      return true
     } finally {
       pullBusy.current = false
     }
@@ -154,18 +157,19 @@ function App() {
         const response = await fetch(apiUrl('/api/auth/check'), { headers })
         const data = await response.json()
         if (cancelled) return
-        setAuth(!data.required || data.ok ? 'ok' : 'needed')
+        if (session && (!data.ok || data.user?.id !== session.user.id || data.user?.role !== session.user.role)) return leave()
+        setAuth(data.ok && session ? 'ok' : 'needed')
       } catch {
         // Offline: reuse prior token so cached vocab/passages remain reachable.
-        if (!cancelled) setAuth(getAccessToken() ? 'ok' : 'needed')
+        if (!cancelled) setAuth(session && session.expiresAt > Date.now() ? 'ok' : 'needed')
       }
     }
     check()
-    const onNeed = () => setAuth('needed')
-    window.addEventListener(AUTH_REQUIRED_EVENT, onNeed)
+    const recheck = () => { if (!document.hidden) void check() }
+    document.addEventListener('visibilitychange', recheck)
     return () => {
       cancelled = true
-      window.removeEventListener(AUTH_REQUIRED_EVENT, onNeed)
+      document.removeEventListener('visibilitychange', recheck)
     }
   }, [])
 
@@ -176,7 +180,12 @@ function App() {
       ...unit,
       words: unit.words.map((word) => {
         const updated = byId.get(word.id)
-        return updated ? { ...word, ...updated } : word
+        if (!updated) return word
+        const next = { ...word }
+        for (const key of ['term','reading','meaning','example','translation','exampleReading','partOfSpeech','romaji','memoryTip','pronunciationNote','similarWords','synonyms'] as const) {
+          if (updated[key] != null) next[key] = updated[key]
+        }
+        return next
       }),
     })))
   }
@@ -340,8 +349,8 @@ function App() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ settings }),
-      }).catch(() => undefined)
-    }, 2000)
+      }).then(r => { if (!r.ok) setToast('个人设置未同步') }).catch(() => setToast('个人设置未同步'))
+    }, 450)
     return () => window.clearTimeout(timer)
   }, [settings, databaseReady, auth])
 
@@ -717,7 +726,7 @@ function App() {
     return <div className="access-boot"><span>語</span><p>正在连接言の葉…</p></div>
   }
   if (auth === 'needed') {
-    return <AccessGate onUnlock={() => setAuth('ok')} />
+    return <AccessGate />
   }
 
   return (

@@ -1,7 +1,8 @@
+import { scope } from './session'
 import { apiFetch } from './api'
 import type { Word } from './types'
 
-const prefix = 'kotonoha-patch:'
+const prefix = scope + 'kotonoha-patch:'
 const writes = new Map<string, Promise<void>>()
 type Queue = Partial<Word>[]
 const pending = new Map<string, Queue>()

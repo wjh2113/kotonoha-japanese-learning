@@ -1,10 +1,11 @@
+import { scope } from './session'
 import { apiFetch, readApiJson } from './api'
 import { mergeGrammarLessons, parseGrammarMarkdown } from './grammar'
 import type { GrammarLesson, GrammarLessonProgress, GrammarProgressState } from './grammar-types'
 import bundledLessonMd from '../content/grammar/L02_電気屋で.md?raw'
 
-const PROGRESS_KEY = 'kotonoha-grammar-progress-v1'
-const LESSONS_CACHE_KEY = 'kotonoha-grammar-lessons-v1'
+const PROGRESS_KEY = scope + 'kotonoha-grammar-progress-v1'
+const LESSONS_CACHE_KEY = scope + 'kotonoha-grammar-lessons-v1'
 
 function loadLocalProgress(): GrammarProgressState {
   try {

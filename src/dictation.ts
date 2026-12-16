@@ -1,9 +1,10 @@
+import { scope } from './session'
 import { looksLikeVocabularyTerm } from './lexeme'
 import type { Word } from './types'
 import { getReviewState, toHiragana } from './utils'
 
-export const DICTATION_PLAN_KEY = 'kotonoha-dictation-plan-v1'
-export const DICTATION_PLAY_KEY = 'kotonoha-dictation-play-v1'
+export const DICTATION_PLAN_KEY = scope + 'kotonoha-dictation-plan-v1'
+export const DICTATION_PLAY_KEY = scope + 'kotonoha-dictation-play-v1'
 export const DEFAULT_DICTATION_GOAL = 20
 export const MIN_DICTATION_GOAL = 5
 export const MAX_DICTATION_GOAL = 200

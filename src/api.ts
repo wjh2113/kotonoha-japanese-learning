@@ -1,7 +1,5 @@
+import { session, leave } from './session'
 import { Capacitor } from '@capacitor/core'
-
-export const ACCESS_TOKEN_KEY = 'kotonoha-access-token'
-export const AUTH_REQUIRED_EVENT = 'kotonoha-auth-required'
 
 /** 安卓 APK（Capacitor WebView）里页面源是 https://localhost，API 要打到线上域名。 */
 export const API_BASE = Capacitor.isNativePlatform() ? 'https://japan.aidigitcloud.cn' : ''
@@ -11,12 +9,7 @@ export function apiUrl(path: string) {
 }
 
 export function getAccessToken() {
-  return localStorage.getItem(ACCESS_TOKEN_KEY) || ''
-}
-
-export function setAccessToken(token: string) {
-  if (token) localStorage.setItem(ACCESS_TOKEN_KEY, token)
-  else localStorage.removeItem(ACCESS_TOKEN_KEY)
+  return session?.token || ''
 }
 
 export async function apiFetch(url: string, options: RequestInit = {}) {
@@ -24,9 +17,8 @@ export async function apiFetch(url: string, options: RequestInit = {}) {
   const token = getAccessToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
   const response = await fetch(apiUrl(url), { ...options, headers })
-  if (response.status === 401 && !url.includes('/api/auth/')) {
-    setAccessToken('')
-    window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
+  if (response.status === 401) {
+    if (session) leave()
   }
   return response
 }

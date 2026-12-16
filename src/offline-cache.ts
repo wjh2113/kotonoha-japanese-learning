@@ -1,6 +1,7 @@
+import { scope } from './session'
 import type { AppSettings, Passage, PassageBook, PassageLesson, Unit } from './types'
 
-const DB_NAME = 'kotonoha-offline-v1'
+const DB_NAME = scope + 'kotonoha-offline-v1'
 const DB_VERSION = 1
 const STORE = 'snapshots'
 const VOCAB_KEY = 'vocab'
@@ -40,6 +41,7 @@ async function idbGet<T>(key: string): Promise<T | null> {
     const db = await openDb()
     return await new Promise<T | null>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readonly')
+      tx.oncomplete = () => db.close()
       const request = tx.objectStore(STORE).get(key)
       request.onsuccess = () => resolve((request.result as T | undefined) ?? null)
       request.onerror = () => reject(request.error || new Error('INDEXEDDB_GET_FAILED'))
@@ -55,7 +57,7 @@ async function idbPut(key: string, value: unknown): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite')
       tx.objectStore(STORE).put(value, key)
-      tx.oncomplete = () => resolve()
+      tx.oncomplete = () => { db.close(); resolve() }
       tx.onerror = () => reject(tx.error || new Error('INDEXEDDB_PUT_FAILED'))
     })
   } catch {

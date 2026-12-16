@@ -1,5 +1,6 @@
 import { registerVocabularyRoutes } from './vocabulary-routes.mjs'
-import crypto from 'node:crypto'
+import { accounts } from './accounts.mjs'
+import { personal } from './personal.mjs'
 import express from 'express'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,7 +25,6 @@ const dirname = path.dirname(fileURLToPath(import.meta.url))
 const gatewayUrl = (process.env.LLM_GATEWAY_URL || 'https://aiapimgrapi.aidigitcloud.cn').replace(/\/$/, '')
 const gatewayKey = process.env.LLM_GATEWAY_API_KEY
 const tenantId = process.env.LLM_GATEWAY_TENANT || 'Japan'
-const accessPassword = process.env.ACCESS_PASSWORD || ''
 const database = createDatabase(process.env.DATABASE_URL)
 
 app.set('trust proxy', 1)
@@ -37,7 +37,7 @@ app.use((req, res, next) => {
   if (origin && NATIVE_ORIGINS.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Vary', 'Origin')
-    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS')
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS')
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Access-Token')
     res.setHeader('Access-Control-Max-Age', '86400')
   }
@@ -45,46 +45,12 @@ app.use((req, res, next) => {
   next()
 })
 
-function sha256buf(value) {
-  return crypto.createHash('sha256').update(String(value), 'utf8').digest()
-}
-
-function safeEqualStr(left, right) {
-  return crypto.timingSafeEqual(sha256buf(left), sha256buf(right))
-}
-
-const ACCESS_TOKEN_TTL_SEC = 7 * 24 * 3600
-
-function issueAccessToken() {
-  const expiresAt = Math.floor(Date.now() / 1000) + ACCESS_TOKEN_TTL_SEC
-  const hmac = crypto.createHmac('sha256', accessPassword).update(`kotonoha-access-v2:${expiresAt}`).digest('hex')
-  return `${expiresAt}.${hmac}`
-}
-
-function accessTokenValid(token) {
-  if (!token || typeof token !== 'string') return false
-  const dot = token.indexOf('.')
-  if (dot <= 0) return false
-  const expiresAt = Number(token.slice(0, dot))
-  const sig = token.slice(dot + 1)
-  if (!Number.isFinite(expiresAt) || expiresAt <= Math.floor(Date.now() / 1000) || !sig) return false
-  const expected = crypto.createHmac('sha256', accessPassword).update(`kotonoha-access-v2:${expiresAt}`).digest('hex')
-  return safeEqualStr(sig, expected)
-}
-
-function readBearer(req) {
-  const header = req.headers.authorization || ''
-  if (header.startsWith('Bearer ')) return header.slice(7).trim()
-  const fallback = req.headers['x-access-token']
-  return fallback ? String(fallback).trim() : ''
-}
-
 function rateLimit(windowMs, max) {
   const hits = new Map()
   let requestCount = 0
   return (req, res, next) => {
     const ip = req.ip || req.socket.remoteAddress || 'unknown'
-    const key = `${req.path}:${ip}`
+    const key = req.user ? `user:${req.user.id}` : ip
     const now = Date.now()
     requestCount += 1
     let recent = (hits.get(key) || []).filter((time) => now - time < windowMs)
@@ -112,7 +78,7 @@ app.get('/api/health', async (_req, res) => {
       ok: true,
       database: { connected: true, name: db.database },
       llmConfigured: Boolean(gatewayKey),
-      authRequired: Boolean(accessPassword),
+      authRequired: true,
       provider: 'AIapiMgr',
       tenant: tenantId,
     })
@@ -206,6 +172,15 @@ const ttsCache = createTtsCache({
   synthesize: ({ text, gender, speed }) => synthesizeJapaneseTts(text, { gender, speed }),
 })
 
+const auth = accounts(app, rateLimit)
+const learner = personal(auth.pool,database)
+app.use('/api', (req,res,next) => {
+  if (req.user.role === 'admin' || req.method === 'GET' || req.method === 'HEAD') return next()
+  if (req.method === 'POST' && req.path === '/transcribe') return next()
+  if (req.method === 'PATCH' && /^\/(settings|words\/[^/]+|(passages|grammar)\/[^/]+\/progress)$/.test(req.path)) return next()
+  res.status(403).json({error:'仅管理员可修改公共教材'})
+})
+
 app.get('/api/tts', rateLimit(60_000, 90), async (req, res) => {
   const q = finalizeTtsKana(String(req.query.q || '').trim()).slice(0, TTS_MAX_CHARS)
   if (!q) return res.status(400).json({ error: '缺少朗读文本。' })
@@ -221,8 +196,7 @@ app.get('/api/tts', rateLimit(60_000, 90), async (req, res) => {
     })
     if (!buf) return res.status(502).json({ error: '朗读服务暂不可用。' })
     res.setHeader('Content-Type', 'audio/mpeg')
-    res.setHeader('Cache-Control', 'public, max-age=2592000')
-    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('Cache-Control', 'private, no-store')
     res.setHeader('X-TTS-Cache', hit ? 'hit' : 'miss')
     res.setHeader('X-TTS-Source', gatewayKey ? 'gateway-or-fallback' : 'scraper')
     return res.send(buf)
@@ -232,32 +206,7 @@ app.get('/api/tts', rateLimit(60_000, 90), async (req, res) => {
   }
 })
 
-app.get('/api/auth/check', (req, res) => {
-  if (!accessPassword) return res.json({ ok: true, required: false })
-  const token = readBearer(req)
-  res.json({ ok: Boolean(token && accessTokenValid(token)), required: true })
-})
-
-app.post('/api/auth/login', rateLimit(60_000, 8), (req, res) => {
-  if (!accessPassword) return res.json({ ok: true, token: '', required: false })
-  const password = req.body?.password != null ? String(req.body.password) : ''
-  if (!password || !safeEqualStr(password, accessPassword)) {
-    return res.status(401).json({ error: 'invalid_password', message: '密码错误' })
-  }
-  res.json({ ok: true, token: issueAccessToken(), required: true })
-})
-
-app.use('/api', (req, res, next) => {
-  if (!accessPassword) return next()
-  if (req.path === '/health' || req.path === '/auth/check' || req.path === '/auth/login' || req.path === '/tts') return next()
-  const token = readBearer(req)
-  if (!token || !accessTokenValid(token)) {
-    return res.status(401).json({ error: 'unauthorized', message: '请先输入访问密码' })
-  }
-  next()
-})
-
-registerVocabularyRoutes(app, database)
+registerVocabularyRoutes(app, database, learner)
 
 app.post('/api/units', async (req, res) => {
   try {
@@ -737,7 +686,7 @@ app.get('/api/passages', async (req, res) => {
   try {
     const lightParam = req.query.light
     const light = lightParam === undefined || lightParam === '1' || lightParam === 'true'
-    res.json(await database.listPassages({ light }))
+    res.json(await learner.passages(req.user,{ light }))
   } catch (error) {
     console.error(error)
     res.status(500).json({ error: '读取课文失败。' })
@@ -746,7 +695,7 @@ app.get('/api/passages', async (req, res) => {
 
 app.get('/api/passages/:id', async (req, res) => {
   try {
-    res.json({ passage: await database.getPassage(req.params.id) })
+    res.json({ passage: await learner.passage(req.user,req.params.id) })
   } catch (error) {
     console.error(error)
     if (error.message === 'PASSAGE_NOT_FOUND') return res.status(404).json({ error: '课文不存在。' })
@@ -776,7 +725,7 @@ app.put('/api/passages/:id', async (req, res) => {
 
 app.patch('/api/passages/:id/progress', async (req, res) => {
   try {
-    const passage = await database.patchPassageProgress(req.params.id, req.body?.progress || req.body)
+    const passage = await learner.passage(req.user,req.params.id, req.body?.progress || req.body)
     res.json({ passage })
   } catch (error) {
     console.error(error)
@@ -795,9 +744,9 @@ app.delete('/api/passages/:id', async (req, res) => {
   }
 })
 
-app.get('/api/grammar', async (_req, res) => {
+app.get('/api/grammar', async (req, res) => {
   try {
-    res.json(await database.listGrammarLessons())
+    res.json(await learner.grammar(req.user))
   } catch (error) {
     console.error(error)
     res.status(500).json({ error: '读取语法课失败。' })
@@ -806,7 +755,7 @@ app.get('/api/grammar', async (_req, res) => {
 
 app.get('/api/grammar/:id', async (req, res) => {
   try {
-    res.json(await database.getGrammarLesson(req.params.id))
+    res.json(await learner.grammar(req.user,req.params.id))
   } catch (error) {
     console.error(error)
     if (error.message === 'GRAMMAR_NOT_FOUND') return res.status(404).json({ error: '语法课不存在。' })
@@ -835,7 +784,7 @@ app.put('/api/grammar/:id', async (req, res) => {
 
 app.patch('/api/grammar/:id/progress', async (req, res) => {
   try {
-    const saved = await database.patchGrammarProgress(req.params.id, req.body?.progress || req.body)
+    const saved = await learner.grammar(req.user,req.params.id, req.body?.progress || req.body)
     res.json(saved)
   } catch (error) {
     console.error(error)
@@ -886,8 +835,14 @@ if (process.env.NODE_ENV === 'production') {
   })
 }
 
+app.use((error, _req, res, _next) => {
+  console.error('Request failed', error.code || error.name)
+  res.status(error.status || 500).json({error:'请求失败，请稍后重试'})
+})
+
 async function start() {
   await database.initialize()
+  await auth.initialize()
   try {
     const removed = ttsCache.cleanup()
     if (removed) console.log(`TTS cache cleanup removed ${removed} files`)

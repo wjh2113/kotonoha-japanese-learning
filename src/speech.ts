@@ -1,5 +1,6 @@
+import { scope } from './session'
 import { Capacitor } from '@capacitor/core'
-import { apiUrl } from './api'
+import { apiFetch } from './api'
 import type { VoiceGender } from './types'
 import { spokenJapanese } from './tts-text'
 
@@ -224,7 +225,7 @@ function ttsAudioUrl(text: string, voiceGender: VoiceGender = 'female', speed = 
     gender: voiceGender === 'male' ? 'male' : 'female',
     speed: String(resolveGatewayTtsSpeed(speed)),
   })
-  return apiUrl(`/api/tts?${params.toString()}`)
+  return `/api/tts?${params.toString()}`
 }
 
 async function fetchTtsBlob(text: string, voiceGender: VoiceGender = 'female', speed = 1) {
@@ -232,11 +233,14 @@ async function fetchTtsBlob(text: string, voiceGender: VoiceGender = 'female', s
   const cached = blobMemo.get(url)
   if (cached) return cached
   const pending = (async () => {
-    const response = await fetch(url)
+    const cache = typeof caches === 'undefined' ? null : await caches.open(scope+'audio').catch(() => null)
+    const hit = await cache?.match(url).catch(() => undefined)
+    const response = hit || await apiFetch(url)
     const type = String(response.headers.get('content-type') || '')
     if (!response.ok || type.includes('json') || type.includes('html')) {
       throw new Error('tts-http')
     }
+    if (!hit && cache) void cache.put(url,response.clone()).catch(() => {})
     const blob = await response.blob()
     if (blob.size < 400) throw new Error('tts-empty')
     return blob
