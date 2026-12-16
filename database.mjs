@@ -51,7 +51,6 @@ export function validatePassages(input) {
     ? input.passages.filter((item) => text(item?.id) !== BOOKS_META_ID)
     : null
   if (!passages) throw new Error('INVALID_PASSAGES')
-  if (passages.length > 50) throw new Error('TOO_MANY_PASSAGES')
   if (passages.some((item) => !text(item?.id) || !text(item?.title))) throw new Error('INVALID_PASSAGE')
   return passages
 }

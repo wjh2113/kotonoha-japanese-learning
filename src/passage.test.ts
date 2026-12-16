@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assembleLessonHandbook, chunkItems, extractPassageVocab, unusedPassageVocab, isTransientPassage, listCatalogLessons, listPassageBooks, mergeAnalyzedSentences, mergePassageLessons, MAX_PASSAGES, orderPassagesByCatalog, catalogOptionLabel, chapterOptionLabel, passageLessonKey, PASSAGE_ANALYZE_CHUNK, PASSAGE_ANALYZE_CONCURRENCY, passageNeedsAnalysis, passageProgressSummary, parsePassageHandbook, parsePassageTable, parseWordNoteLine, recordSentenceScore, recoverInterruptedIngest, canonicalLessonName, splitLessonHandbook, splitPassageAndGrammarMarkdown, withGrammarImportMeta } from './passage'
+import { assembleLessonHandbook, chunkItems, extractPassageVocab, unusedPassageVocab, isTransientPassage, listCatalogLessons, listPassageBooks, mergeAnalyzedSentences, mergePassageLessons, orderPassagesByCatalog, catalogOptionLabel, chapterOptionLabel, passageLessonKey, PASSAGE_ANALYZE_CHUNK, PASSAGE_ANALYZE_CONCURRENCY, passageNeedsAnalysis, passageProgressSummary, parsePassageHandbook, parsePassageTable, parseWordNoteLine, recordSentenceScore, recoverInterruptedIngest, canonicalLessonName, splitLessonHandbook, splitPassageAndGrammarMarkdown, withGrammarImportMeta } from './passage'
 import type { Passage } from './types'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -8,7 +8,6 @@ describe('parsePassageTable', () => {
   it('uses larger analyze chunks with limited concurrency', () => {
     expect(PASSAGE_ANALYZE_CHUNK).toBeGreaterThanOrEqual(4)
     expect(PASSAGE_ANALYZE_CONCURRENCY).toBeGreaterThanOrEqual(2)
-    expect(MAX_PASSAGES).toBe(50)
     expect(chunkItems([1, 2, 3, 4, 5, 6, 7], 6)).toEqual([[1, 2, 3, 4, 5, 6], [7]])
   })
   it('parses 原文/中文解释/语法考点 rows with a header', () => {

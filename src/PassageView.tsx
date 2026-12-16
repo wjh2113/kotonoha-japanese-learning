@@ -10,7 +10,7 @@ import { isPassagePlaceholder, looksLikeErrorDocument, publicApiMessage } from '
 import { loadPassagesBundle, savePassagesBundle } from './offline-cache'
 import {
   canonicalLessonName, chapterOptionLabel, flattenPassageWordNotes, grammarHighlightTerms, hasChineseTranslation, highlightGrammarInText, isTransientPassage,
-  listCatalogLessons, mergePassageBooks, mergePassageLessons, normalizePassageSentence, normalizePassageWordNotes, MAX_PASSAGES,
+  listCatalogLessons, mergePassageBooks, mergePassageLessons, normalizePassageSentence, normalizePassageWordNotes,
   orderPassagesByCatalog, passageLessonKey, parsePassageHandbook, recordSentenceDictation, recordSentenceScore,
   recoverInterruptedIngest, sentenceNeedsAnalysis, splitLessonHandbook, withGrammarImportMeta,
 } from './passage'
@@ -265,7 +265,6 @@ export function PassageView({
     activeSentenceRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [sentenceIndex, mode, selectedId])
 
-  const durableCount = () => passagesRef.current.filter((item) => !isTransientPassage(item)).length
 
   const cacheLocal = () => {
     void savePassagesBundle(passagesRef.current, booksRef.current, lessonsRef.current)
@@ -437,10 +436,7 @@ export function PassageView({
           ...localKeep.filter((item) => !next.some((row) => row.id === item.id)),
           ...next,
         ]
-        if (merged.length > MAX_PASSAGES) {
-          setNotice(`课文库最多 ${MAX_PASSAGES} 篇，已只保留最新 ${MAX_PASSAGES} 篇。`)
-        }
-        commitPassages(merged.slice(0, MAX_PASSAGES))
+        commitPassages(merged)
         const nextBooks = mergePassageBooks(Array.isArray(data.books) ? data.books as { id: string; name: string }[] : [], merged)
         booksRef.current = nextBooks
         setBooks(nextBooks)
@@ -461,7 +457,7 @@ export function PassageView({
             && (!item.sentences || item.sentences.length === 0)
             && ((item.sentenceCount || 0) > 0 || item.status === 'ready')
           ))
-          for (const item of light.slice(0, MAX_PASSAGES)) {
+          for (const item of light) {
             if (cancelled) return
             try {
               const detail = await apiFetch(`/api/passages/${encodeURIComponent(item.id)}`)
@@ -595,17 +591,7 @@ export function PassageView({
     }
     setDraftLessonName(lessonName)
     setChapterPreview(imported.lessons.map((item) => item.title))
-    const room = MAX_PASSAGES - durableCount()
-    if (room <= 0) {
-      setNotice(`课文库已满（最多 ${MAX_PASSAGES} 篇），请先删除旧课文再导入。`)
-      return
-    }
-    let chapterList = imported.lessons
-    let truncated = false
-    if (chapterList.length > room) {
-      chapterList = chapterList.slice(0, room)
-      truncated = true
-    }
+    const chapterList = imported.lessons
     const book = books.find((item) => item.id === draftBookId)
     let lesson = lessonsRef.current.find(
       (item) => item.bookId === (book?.id || '') && canonicalLessonName(item.name) === lessonName,
@@ -708,9 +694,7 @@ export function PassageView({
       setNotice(`已导入「${lessonName}」共 ${chapterList.length} 个章节到本机，但未能写入服务器。请确认已登录且网络正常后，刷新页面会自动重试同步。`)
       return
     }
-    if (truncated) {
-      setNotice(`课文库最多 ${MAX_PASSAGES} 篇，本次仅导入 ${chapterList.length} / ${imported.lessons.length} 个章节。${incompleteLessons.length ? `其中 ${incompleteLessons.length} 篇核心列不完整。` : ''}${tail}`)
-    } else if (incompleteLessons.length) {
+    if (incompleteLessons.length) {
       setNotice(`已导入 ${chapterList.length} 个章节到「${lessonName}」，但有 ${incompleteLessons.length} 篇缺少假名或中文解释，请按模版补全后重传。${tail}`)
     } else {
       setNotice(

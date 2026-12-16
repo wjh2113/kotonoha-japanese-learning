@@ -805,7 +805,7 @@ app.put('/api/passages', async (req, res) => {
     res.json(await database.replacePassages(req.body))
   } catch (error) {
     console.error(error)
-    const clientError = ['INVALID_PASSAGES', 'TOO_MANY_PASSAGES', 'INVALID_PASSAGE'].includes(error.message)
+    const clientError = ['INVALID_PASSAGES', 'INVALID_PASSAGE'].includes(error.message)
     res.status(clientError ? 400 : 500).json({ error: clientError ? '提交的课文数据无效。' : '写入课文失败。' })
   }
 })

@@ -48,9 +48,13 @@ describe('passage validation', () => {
     expect(validatePassages({ passages: [{ id: 'p1', title: '第一课', sourceText: '行きます。', sentences: [] }] })).toHaveLength(1)
   })
 
-  it('rejects missing ids and oversized libraries', () => {
+  it('rejects missing ids', () => {
     expect(() => validatePassages({ passages: [{ id: '', title: '第一课' }] })).toThrow('INVALID_PASSAGE')
-    expect(() => validatePassages({ passages: Array.from({ length: 51 }, (_, index) => ({ id: `p${index}`, title: '课' })) })).toThrow('TOO_MANY_PASSAGES')
+  })
+
+  it('preserves all entries in libraries larger than 50 passages', () => {
+    const passages = Array.from({ length: 120 }, (_, index) => ({ id: `p${index}`, title: '课' }))
+    expect(validatePassages({ passages })).toEqual(passages)
   })
 
   it('keeps textbook groups even when no lesson is assigned yet', () => {
