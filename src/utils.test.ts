@@ -186,11 +186,20 @@ describe('spaced review scheduling', () => {
     expect(result.nextReviewAt).toBe(now + 1 * 24 * 60 * 60 * 1000)
   })
 
-  it('advances remembered words through Ebbinghaus-style intervals', () => {
+  it('initializes FSRS from an existing schedule', () => {
     const now = new Date('2026-09-08T00:00:00Z').getTime()
     const result = scheduleReview({ ...baseWord, lastReviewedAt: now - 1000, nextReviewAt: now }, true, now)
-    expect(result.reviewStage).toBe(1)
-    expect(result.nextReviewAt).toBe(now + 2 * 24 * 60 * 60 * 1000)
+    expect(result.memory?.reps).toBe(2)
+    expect(result.memory?.stability).toBeGreaterThan(1)
+    expect(result.nextReviewAt).toBe(now + result.memory!.scheduled_days * 86400000)
+  })
+
+  it('clears mastery on a lapse and returns to one day after the retry', () => {
+    const missed = scheduleReview(baseWord, false, 1000)
+    expect(missed.mastered).toBe(false)
+    const retried = scheduleReview({ ...baseWord, ...missed }, true, 601000)
+    expect(retried.nextReviewAt).toBe(601000 + 86400000)
+    expect(retried.memory).toMatchObject({ reps: 2, lapses: 1 })
   })
 
   it('resets forgotten words for a short retry', () => {

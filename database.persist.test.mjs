@@ -76,6 +76,15 @@ run('PostgreSQL persist integration', () => {
     expect(patched.romaji).toBe('mizu-2')
     expect(patched.memoryTip).toBe('改')
     expect(patched.term).toBe('水')
+    const memory = { stability: 2, difficulty: 5, reps: 1, lapses: 0, scheduled_days: 1, learning_steps: 0, state: 2 }
+    const now = Date.now()
+    await Promise.all([
+      db.patchWord(wordId, { mastered: true, memory, lastReviewedAt: now, nextReviewAt: now + 86400000 }),
+      db.patchWord(wordId, { starred: true }),
+    ])
+    await expect(db.patchWord(wordId, { mastered: false, lastReviewedAt: now - 1 })).rejects.toThrow('STALE_REVIEW')
+    const refreshed = await db.replaceState({ units, settings: before.settings })
+    expect(refreshed.units.find(u => u.id === unitId).words[0]).toMatchObject({ mastered: true, starred: true, memory })
   })
 
   it('upserts passage and patches progress without full wipe', async () => {

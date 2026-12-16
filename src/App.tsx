@@ -1,3 +1,4 @@
+import { saveWord, retryWords, wordRevision } from './word-sync'
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, PanelLeft, PanelLeftClose } from 'lucide-react'
 import { apiFetch, apiUrl, AUTH_REQUIRED_EVENT, getAccessToken, setAccessToken } from './api'
@@ -95,9 +96,12 @@ function App() {
     if (pullBusy.current) return false
     pullBusy.current = true
     try {
+      if (!await retryWords(setToast)) return true // Keep the offline copy until writes succeed.
+      const revision = wordRevision()
       const response = await apiFetch('/api/state')
       if (!response.ok) throw new Error('DATABASE_READ_FAILED')
       const stored = await response.json() as { units?: Unit[]; settings?: AppSettings }
+      if (wordRevision() !== revision) return true
       if (!Array.isArray(stored.units) || !stored.units.length) return false
       const prevWords = wordCountOf(unitsRef.current)
       const nextWords = wordCountOf(stored.units)
@@ -289,6 +293,7 @@ function App() {
     const timer = window.setTimeout(() => {
       const flush = async () => {
         if (persistBusy.current || persistPaused.current || !serverSyncEnabled.current || practiceOnly) return
+        const revision = wordRevision()
         const payload = pendingPersist.current
         if (!payload) return
         pendingPersist.current = null
@@ -306,7 +311,7 @@ function App() {
           if (Number(stored.droppedCount) > 0) {
             setToast(`有 ${stored.droppedCount} 个词未保存（无效或重复）`)
           }
-          if (!pendingPersist.current && Array.isArray(stored.units)) {
+          if (revision === wordRevision() && !pendingPersist.current && Array.isArray(stored.units)) {
             persistPaused.current = true
             setUnits(stored.units)
             await saveVocabState(stored.units, settings)
@@ -389,20 +394,8 @@ function App() {
     }
   }, [auth, practiceOnly]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const wordPatchTimers = useRef(new Map<string, number>())
-  const queueWordPatch = (wordId: string, changes: Partial<Word>) => {
-    if (!serverSyncEnabled.current) return
-    const previous = wordPatchTimers.current.get(wordId)
-    if (previous) window.clearTimeout(previous)
-    const timer = window.setTimeout(() => {
-      wordPatchTimers.current.delete(wordId)
-      void apiFetch(`/api/words/${encodeURIComponent(wordId)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(changes),
-      }).catch(() => undefined)
-    }, 200)
-    wordPatchTimers.current.set(wordId, timer)
+  const queueWordPatch = (id: string, changes: Partial<Word>) => {
+    void saveWord(id, changes, setToast)
   }
   useEffect(() => {
     const unit = units.find((item) => item.id === unitId)
@@ -496,16 +489,10 @@ function App() {
   }
 
   const updateWordById = (wordId: string, updater: (word: Word) => Partial<Word>) => {
-    skipNextUnitsPersist.current = true
-    setUnits((current) => current.map((item) => ({
-      ...item,
-      words: item.words.map((word) => {
-        if (word.id !== wordId) return word
-        const changes = updater(word)
-        queueWordPatch(wordId, changes)
-        return { ...word, ...changes }
-      }),
-    })))
+    for (const unit of unitsRef.current) {
+      const live = unit.words.find(word => word.id === wordId)
+      if (live) return updateWord(wordId, updater(live), unit.id)
+    }
   }
 
   const addUnit = (name: string) => {
@@ -773,7 +760,7 @@ function App() {
               practiceOnly={practiceOnly}
             />
           )}
-          {view === 'test' && unit && <TestView unit={unit} units={units} onUnit={setUnitId} onBack={() => setView('study')} onAnswer={(word, kind, correct) => updateWord(word.id, recordQuizAnswer(word, kind, correct))} />}
+          {view === 'test' && unit && <TestView unit={unit} units={units} onUnit={setUnitId} onBack={() => setView('study')} onAnswer={(word, kind, correct) => updateWordById(word.id, live => recordQuizAnswer(live, kind, correct))} />}
           {view === 'dictation' && unit && (
             <Suspense fallback={<div className="wide-empty compact"><b>加载中…</b></div>}>
               <DictationView
@@ -784,7 +771,6 @@ function App() {
                 onBack={() => setView(dictationMode === 'errors' ? 'errorbook' : 'study')}
                 onCorrect={(word) => updateWordById(word.id, (live) => ({
                   ...recordQuizAnswer(live, 'listening', true),
-                  mastered: live.mastered,
                   ...(dictationMode === 'errors' ? { errorReviewed: true } : {}),
                 }))}
                 onMiss={(word) => updateWordById(word.id, (live) => ({
@@ -825,7 +811,7 @@ function App() {
               units={units}
               onOpenGrammar={() => { setGrammarFocus(null); setView('grammar') }}
               onReview={(word, targetUnitId, remembered) => {
-                updateWord(word.id, { mastered: remembered || word.mastered, ...scheduleReview(word, remembered) }, targetUnitId)
+                updateWord(word.id, { ...scheduleReview(word, remembered) }, targetUnitId)
                 setToast(remembered ? '已安排下一次复习' : '10 分钟后会再次提醒')
               }}
             />

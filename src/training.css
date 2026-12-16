@@ -1,0 +1,10 @@
+.training { padding: 20px 0; border-top: 1px solid var(--line); color: var(--ink); overflow-wrap: anywhere; }
+.training header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.training h2 { font-size: 19px; margin: 0; }
+.training p { font-size: 14px; line-height: 1.7; margin: 12px 0; }
+.training h3 { font-size: 23px; margin: 16px 0; line-height: 1.55; }
+.training-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(155px,100%),1fr)); gap: 10px; margin: 14px 0; }
+.training button:not(.primary-button) { min-height: 44px; padding: 9px 12px; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 10px; }
+.training button:not(:disabled):hover { border-color: var(--red); }
+.training button[data-result=right] { color: #196341; background: #e0f4e6; opacity: 1; }
+.training button[data-result=wrong] { color: #9f3129; background: #ffe6e2; opacity: 1; }

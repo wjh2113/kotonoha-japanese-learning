@@ -1,7 +1,7 @@
 import { initialUnits } from './data'
 import { isChineseGloss, looksLikeVocabularyTerm, quizGloss } from './lexeme'
 import type { Word } from './types'
-import { scheduleReview, shuffle } from './utils'
+import { scheduleReview, shuffle, toHiragana, levenshtein } from './utils'
 
 export const ENRICH_BATCH_SIZE = 12
 
@@ -22,10 +22,18 @@ export function optionLabel(word: Word, kind: 'listening' | 'meaning') {
 export function buildQuizOptions(current: Word, pool: Word[], extra: Word[] = [], kind: 'listening' | 'meaning' = 'meaning') {
   const wanted = optionLabel(current, kind)
   const seen = new Set<string>([wanted])
-  const candidates = shuffle([...pool, ...extra])
+  const reading = toHiragana(current.reading || '')
+  const candidates = shuffle([...pool, ...extra]).map(word => {
+    const kana = toHiragana(word.reading || '')
+    const distance = reading && kana ? levenshtein(reading, kana) : Infinity
+    const closeSound = distance === 1 ? 3 : 0
+    const sharedKanji = [...word.term].some(c => /[一-龯]/.test(c) && current.term.includes(c))
+    return { word, score: closeSound + Number(sharedKanji) + Number(!!word.partOfSpeech && word.partOfSpeech === current.partOfSpeech) }
+  }).sort((a, b) => b.score - a.score).map(item => item.word)
   const distractors: Word[] = []
   for (const word of candidates) {
-    if (word.id === current.id) continue
+    if (word.id === current.id || word.term === current.term) continue
+    if (kind === 'listening' && reading && toHiragana(word.reading || '') === reading) continue
     if (kind === 'listening' ? !looksLikeVocabularyTerm(word.term) : !isChineseGloss(word.meaning)) continue
     const label = optionLabel(word, kind)
     if (!label || seen.has(label)) continue
@@ -74,6 +82,7 @@ export function orderQuizByWeakness(words: Word[], kind: 'listening' | 'meaning'
 
 export function recordQuizAnswer(word: Word, kind: 'listening' | 'meaning', correct: boolean, now = Date.now()): Partial<Word> {
   const review = scheduleReview(word, correct, now)
+  if (correct) delete review.mastered // One recognition answer is not a mastery claim.
   const deltaWrong = correct ? -1 : 1
   // 答错自动收入生词本；答对不自动移出，方便继续巩固
   const wordbook = correct ? {} : { starred: true }

@@ -122,3 +122,14 @@ CREATE INDEX IF NOT EXISTS grammar_lessons_order_idx
   ON grammar_lessons(course, unit_no, lesson_no, sort_order, created_at, id);
 
 INSERT INTO app_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- Existing words retain their due dates until the next graded review.
+ALTER TABLE words ADD COLUMN IF NOT EXISTS fsrs_memory jsonb;
+
+CREATE TABLE IF NOT EXISTS word_reviews (
+  word_id TEXT NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+  reviewed_at TIMESTAMPTZ NOT NULL,
+  remembered BOOLEAN NOT NULL,
+  memory JSONB NOT NULL,
+  PRIMARY KEY (word_id, reviewed_at)
+);

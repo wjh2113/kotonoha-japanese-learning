@@ -19,6 +19,7 @@ export type Word = {
   wrongBook?: boolean
   dictationMisses?: number
   errorReviewed?: boolean
+  memory?: Omit<import("ts-fsrs").Card, "due" | "last_review">
   reviewStage?: number
   lastReviewedAt?: number
   nextReviewAt?: number

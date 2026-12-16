@@ -1,3 +1,4 @@
+import { REVIEW_INTERVAL_DAYS } from './review'
 import type { ImportDraft, Word } from './types'
 import { fallbackLexicon } from './data'
 import { extractUploadedLexeme, looksLikeVocabularyTerm, normalizeImportDrafts } from './lexeme'
@@ -381,17 +382,8 @@ export function shuffle<T>(items: T[]) {
   return [...items].sort(() => Math.random() - 0.5)
 }
 
-export const REVIEW_INTERVAL_DAYS = [1, 2, 4, 7, 15, 30] as const
-const DAY = 24 * 60 * 60 * 1000
-
-export function scheduleReview(word: Word, remembered: boolean, now = Date.now()): Partial<Word> {
-  if (!remembered) {
-    return { reviewStage: 0, lastReviewedAt: now, nextReviewAt: now + 10 * 60 * 1000 }
-  }
-  const previous = (word.lastReviewedAt || word.nextReviewAt) ? (word.reviewStage ?? 0) : -1
-  const reviewStage = Math.min(previous + 1, REVIEW_INTERVAL_DAYS.length - 1)
-  return { reviewStage, lastReviewedAt: now, nextReviewAt: now + REVIEW_INTERVAL_DAYS[reviewStage] * DAY }
-}
+const DAY = 86400000
+export { REVIEW_INTERVAL_DAYS, scheduleReview } from './review'
 
 export function getReviewState(word: Word, now = Date.now()) {
   const nextReviewAt = Number.isFinite(word.nextReviewAt) ? Number(word.nextReviewAt) : Number.POSITIVE_INFINITY
@@ -404,6 +396,7 @@ export function formatReviewTime(word: Word, now = Date.now()) {
   const state = getReviewState(word, now)
   if (!Number.isFinite(state.nextReviewAt)) return '尚未进入复习计划'
   if (state.due) return '现在应复习'
+  if (state.nextReviewAt - now < 3600000) return `${Math.ceil((state.nextReviewAt - now) / 60000)} 分钟后复习`
   if (state.daysUntil === 1) return '明天复习'
   return `${state.daysUntil} 天后复习`
 }

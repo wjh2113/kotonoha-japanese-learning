@@ -1,3 +1,4 @@
+import { Training } from './TrainingView'
 import { useContext, useEffect, useRef, useState } from 'react'
 import {
   AudioLines, Bell, BookMarked, BookOpen, BrainCircuit, Check, CheckCircle2, ChevronLeft, ChevronRight,
@@ -903,6 +904,7 @@ export function TestView({ unit, units, onUnit, onBack, onAnswer }: { unit: Unit
             <span>看到日语单词和读音后，选出正确的中文意思。词义错过的词会优先出现。</span>
           </button>
         </div>
+        <Training key={unit.id} words={unit.words} all={units.flatMap(u => u.words)} onAnswer={onAnswer} />
         {usableMeaning.length < 1 && usableListening.length < 1 && <p className="test-hint">这个单元还没有可测的单词。请稍等 AI 补全，或先到学习页确认词卡。</p>}
         {usableMeaning.length > 0 && usableMeaning.length < unit.words.length && <p className="test-hint">还有 {unit.words.length - usableMeaning.length} 个词的中文释义不合格或正在补全。词义测试先测 {usableMeaning.length} 个；听力仍可测全部日语单词。</p>}
       </div>
@@ -1289,7 +1291,7 @@ function WordCardSheet({
             type="button"
             className={`primary-button ${word.mastered ? 'wordbook-mastered' : ''}`}
             onClick={() => onUpdate(word.mastered
-              ? { mastered: false }
+              ? scheduleReview(word, false)
               : { mastered: true, ...scheduleReview(word, true) })}
           >
             <Check size={16} strokeWidth={2} />{word.mastered ? '已掌握' : '标为掌握'}
@@ -1329,7 +1331,7 @@ export function ReviewView({ units, onReview, onOpenGrammar }: {
         <div>
           <h1>待复习</h1>
           <p className="review-today-line">今日 <b>{due.length}</b> 词待复习</p>
-          <p className="review-hero-desc">根据艾宾浩斯遗忘曲线，合理安排复习计划，巩固日语记忆。</p>
+          <p className="review-hero-desc">忘记后 10 分钟重试，记住后次日巩固，随后按记忆表现安排。</p>
         </div>
       </section>
       {onOpenGrammar && (
@@ -1344,15 +1346,15 @@ export function ReviewView({ units, onReview, onOpenGrammar }: {
         <div className="curve-copy">
           <Target size={18} strokeWidth={1.6} />
           <div>
-            <b>艾宾浩斯间隔重复</b>
-            <span>科学安排复习时间，让记忆更牢固。</span>
+            <b>FSRS 复习间隔分布</b>
+            <span>按当前计划间隔分组，具体到期时间以词卡为准。</span>
           </div>
         </div>
         <div className="curve-steps-rich" role="list">
           {stageCounts.map(({ day, count, goal }, index) => (
             <span key={day} role="listitem">
               <i>{day}d</i>
-              <strong>{day}天后 复习</strong>
+              <strong>{index === 0 ? '不足 2 天' : day + ' 天起'}</strong>
               <small>{goal}</small>
               <b>{count} 词</b>
               {index < stageCounts.length - 1 && <em className="curve-arrow" aria-hidden>→</em>}

@@ -3,7 +3,7 @@ import {
   BookOpen, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, FileText, Flame, Headphones, Leaf, Target, Zap,
 } from 'lucide-react'
 import type { AppSettings, Unit, View, Word } from './types'
-import { getReviewState, REVIEW_INTERVAL_DAYS } from './utils'
+import { getReviewState } from './utils'
 
 type Props = {
   units: Unit[]
@@ -291,7 +291,7 @@ export function HomeView({ units, unit, settings, onView, practiceOnly = false }
               </button>
             )}
           </div>
-          <p className="home-srs-tip"><Leaf size={14} strokeWidth={1.6} />复习是记忆的最佳方式 · 坚持 SRS（{REVIEW_INTERVAL_DAYS.join('/')} 天），让记忆更牢固！</p>
+          <p className="home-srs-tip"><Leaf size={14} strokeWidth={1.6} />FSRS 会根据每个词的记忆表现调整复习时间。</p>
         </section>
       </div>
 

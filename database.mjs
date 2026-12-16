@@ -1,3 +1,4 @@
+import { patchProgress, validMemory } from './word-progress.mjs'
 import pg from 'pg'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -388,6 +389,7 @@ export function createDatabase(connectionString) {
     translation: row.translation, mastered: row.mastered, starred: row.starred,
     wrongBook: row.wrong_book, dictationMisses: row.dictation_misses || 0,
     errorReviewed: row.error_reviewed,
+    memory: validMemory(row.fsrs_memory) ?? undefined,
     reviewStage: row.review_stage ?? undefined,
     lastReviewedAt: row.last_reviewed_at?.getTime(), nextReviewAt: row.next_review_at?.getTime(),
     listeningWrong: row.listening_wrong || 0, meaningWrong: row.meaning_wrong || 0,
@@ -401,7 +403,7 @@ export function createDatabase(connectionString) {
     createdAt: row.created_at.getTime(),
   })
 
-  const wordUpsertConflictSql = `ON CONFLICT (id) DO UPDATE SET
+  const conflictSql = (includeProgress) => `ON CONFLICT (id) DO UPDATE SET
       unit_id = EXCLUDED.unit_id,
       term = EXCLUDED.term,
       reading = EXCLUDED.reading,
@@ -410,6 +412,7 @@ export function createDatabase(connectionString) {
       example = EXCLUDED.example,
       example_reading = EXCLUDED.example_reading,
       translation = EXCLUDED.translation,
+      ${includeProgress ? `fsrs_memory = EXCLUDED.fsrs_memory,
       mastered = EXCLUDED.mastered,
       starred = EXCLUDED.starred,
       review_stage = EXCLUDED.review_stage,
@@ -422,6 +425,7 @@ export function createDatabase(connectionString) {
       wrong_book = EXCLUDED.wrong_book,
       dictation_misses = EXCLUDED.dictation_misses,
       error_reviewed = EXCLUDED.error_reviewed,
+` : ''}
       romaji = EXCLUDED.romaji,
       pronunciation_note = EXCLUDED.pronunciation_note,
       memory_tip = EXCLUDED.memory_tip,
@@ -430,20 +434,21 @@ export function createDatabase(connectionString) {
       notes = EXCLUDED.notes,
       sort_order = EXCLUDED.sort_order`
 
+  const wordUpsertConflictSql = conflictSql(true)
   const wordUpsertSql = `INSERT INTO words (
       id, unit_id, term, reading, meaning, part_of_speech, example, example_reading, translation,
       mastered, starred, review_stage, last_reviewed_at, next_review_at,
       listening_wrong, meaning_wrong, listening_correct, meaning_correct,
       wrong_book, dictation_misses, error_reviewed,
       romaji, pronunciation_note, memory_tip, synonyms, similar_words, notes,
-      sort_order, created_at
+      fsrs_memory, sort_order, created_at
     ) VALUES (
       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,
-      $22,$23,$24,$25,$26,$27,$28,COALESCE($29,NOW())
+      $22,$23,$24,$25,$26,$27,$28,$29,COALESCE($30,NOW())
     )
     ${wordUpsertConflictSql}`
 
-  const WORD_PARAM_COUNT = 29
+  const WORD_PARAM_COUNT = 30
 
   /** Multi-row INSERT ... ON CONFLICT DO UPDATE; each row is buildWordParams result. */
   const upsertWordsBatch = async (client, rows) => {
@@ -468,9 +473,9 @@ export function createDatabase(connectionString) {
           listening_wrong, meaning_wrong, listening_correct, meaning_correct,
           wrong_book, dictation_misses, error_reviewed,
           romaji, pronunciation_note, memory_tip, synonyms, similar_words, notes,
-          sort_order, created_at
+          fsrs_memory, sort_order, created_at
         ) VALUES ${values.join(',')}
-        ${wordUpsertConflictSql}`,
+        ${conflictSql(false)}`,
         params,
       )
     }
@@ -502,7 +507,7 @@ export function createDatabase(connectionString) {
       text(word.synonyms).slice(0, 200),
       text(word.similarWords).slice(0, 200),
       text(word.notes).slice(0, 1000),
-      wordIndex, timestamp(word.createdAt),
+      validMemory(word.memory), wordIndex, timestamp(word.createdAt),
     ]
   }
 
@@ -534,7 +539,7 @@ export function createDatabase(connectionString) {
     const [unitResult, wordResult, settingsResult] = await Promise.all([
       pool.query('SELECT id, name, description, color FROM units ORDER BY sort_order, created_at, id'),
       pool.query(`SELECT id, unit_id, term, reading, meaning, part_of_speech, example, example_reading,
-        translation, mastered, starred, review_stage, last_reviewed_at, next_review_at,
+        translation, fsrs_memory, mastered, starred, review_stage, last_reviewed_at, next_review_at,
         listening_wrong, meaning_wrong, listening_correct, meaning_correct,
         wrong_book, dictation_misses, error_reviewed,
         romaji, pronunciation_note, memory_tip, synonyms, similar_words, notes, created_at
@@ -619,48 +624,8 @@ export function createDatabase(connectionString) {
     return (await getState()).settings
   }
 
-  const patchWord = async (id, fields = {}) => {
-    const wordId = text(id)
-    if (!wordId) throw new Error('INVALID_WORD')
-    const existing = await pool.query('SELECT * FROM words WHERE id = $1', [wordId])
-    if (!existing.rows[0]) throw new Error('WORD_NOT_FOUND')
-    const row = existing.rows[0]
-    const merged = {
-      id: wordId,
-      term: fields.term ?? row.term,
-      reading: fields.reading ?? row.reading,
-      meaning: fields.meaning ?? row.meaning,
-      partOfSpeech: fields.partOfSpeech ?? row.part_of_speech,
-      example: fields.example ?? row.example,
-      exampleReading: fields.exampleReading ?? row.example_reading,
-      translation: fields.translation ?? row.translation,
-      mastered: fields.mastered ?? row.mastered,
-      starred: fields.starred ?? row.starred,
-      reviewStage: fields.reviewStage !== undefined ? fields.reviewStage : row.review_stage,
-      lastReviewedAt: fields.lastReviewedAt !== undefined ? fields.lastReviewedAt : row.last_reviewed_at?.getTime(),
-      nextReviewAt: fields.nextReviewAt !== undefined ? fields.nextReviewAt : row.next_review_at?.getTime(),
-      listeningWrong: fields.listeningWrong ?? row.listening_wrong,
-      meaningWrong: fields.meaningWrong ?? row.meaning_wrong,
-      listeningCorrect: fields.listeningCorrect ?? row.listening_correct,
-      meaningCorrect: fields.meaningCorrect ?? row.meaning_correct,
-      wrongBook: fields.wrongBook ?? row.wrong_book,
-      dictationMisses: fields.dictationMisses ?? row.dictation_misses,
-      errorReviewed: fields.errorReviewed ?? row.error_reviewed,
-      romaji: fields.romaji ?? row.romaji,
-      pronunciationNote: fields.pronunciationNote ?? row.pronunciation_note,
-      memoryTip: fields.memoryTip ?? row.memory_tip,
-      synonyms: fields.synonyms ?? row.synonyms,
-      similarWords: fields.similarWords ?? row.similar_words,
-      notes: fields.notes ?? row.notes,
-      createdAt: row.created_at?.getTime(),
-    }
-    const lex = extractUploadedLexeme(merged.term, merged.reading)
-    const term = looksLikeVocabularyTerm(lex.term) ? lex.term : text(merged.term)
-    if (!term) throw new Error('INVALID_WORD')
-    await pool.query(wordUpsertSql, buildWordParams(merged, row.unit_id, row.sort_order || 0, term, text(lex.reading || merged.reading), lex))
-    const next = await pool.query('SELECT * FROM words WHERE id = $1', [wordId])
-    return mapWordRow(next.rows[0])
-  }
+  const patchWord = (id, fields = {}) =>
+    patchProgress({ pool, wordUpsertSql, buildWordParams, mapWordRow, text }, id, fields)
 
   const mapPassageRow = (row, { light = false } = {}) => {
     // Light list rows already project metadata in SQL — avoid parsing full analysis JSON.
@@ -1413,7 +1378,7 @@ export function createDatabase(connectionString) {
     if (keptIds.length) {
       const result = await pool.query(
         `SELECT id, unit_id, term, reading, meaning, part_of_speech, example, example_reading,
-          translation, mastered, starred, review_stage, last_reviewed_at, next_review_at,
+          translation, fsrs_memory, mastered, starred, review_stage, last_reviewed_at, next_review_at,
           listening_wrong, meaning_wrong, listening_correct, meaning_correct,
           wrong_book, dictation_misses, error_reviewed,
           romaji, pronunciation_note, memory_tip, synonyms, similar_words, notes, created_at
